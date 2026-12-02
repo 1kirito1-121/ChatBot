@@ -19,13 +19,12 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
-          dir: 'C:\Qt'
 
       - name: Build Windows Package
         shell: pwsh
         run: |
-          Write-Host "Qt path from action: ${{ steps.install-qt.outputs.qt-path }}"
-          .\build_windows.ps1 -QtRoot "${{ steps.install-qt.outputs.qt-path }}"
+          Write-Host "Qt path: ${{ steps.install-qt.outputs.qt_path }}"
+          .\build_windows.ps1 -QtRoot "${{ steps.install-qt.outputs.qt_path }}"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
