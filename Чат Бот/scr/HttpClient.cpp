@@ -1,0 +1,115 @@
+#include "../include/HttpClient.h"
+
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
+#include <QUrlQuery>
+
+namespace {
+const QUrl apiBaseUrl(QStringLiteral("https://platform-api2.max.ru"));
+}
+
+HttpClient::HttpClient(QObject *parent)
+    : QObject(parent), network_(new QNetworkAccessManager(this)) {}
+
+void HttpClient::sendMessage(const QString &token, qint64 chatId,
+                             const QJsonObject &message, ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/messages"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("chat_id"), QString::number(chatId));
+  url.setQuery(query);
+  sendRequest(QStringLiteral("POST"), url,
+              QJsonDocument(message).toJson(QJsonDocument::Compact), token,
+              std::move(handler));
+}
+
+void HttpClient::getUpdates(const QString &token, bool hasMarker, qint64 marker,
+                            ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/updates"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("timeout"), QStringLiteral("30"));
+  query.addQueryItem(QStringLiteral("limit"), QStringLiteral("100"));
+  query.addQueryItem(QStringLiteral("types"),
+                     QStringLiteral("message_callback"));
+  query.addQueryItem(QStringLiteral("types"),
+                     QStringLiteral("message_created"));
+  if (hasMarker)
+    query.addQueryItem(QStringLiteral("marker"), QString::number(marker));
+  url.setQuery(query);
+  sendRequest(QStringLiteral("GET"), url, {}, token, std::move(handler));
+}
+
+void HttpClient::answerCallback(const QString &token, const QString &callbackId,
+                                ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/answers"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("callback_id"), callbackId);
+  url.setQuery(query);
+  sendRequest(QStringLiteral("POST"), url, QByteArrayLiteral("{}"), token,
+              std::move(handler));
+}
+
+void HttpClient::cancelPendingRequests() {
+  const auto replies = network_->findChildren<QNetworkReply *>();
+  for (QNetworkReply *reply : replies)
+    reply->abort();
+}
+
+void HttpClient::sendRequest(const QString &method, const QUrl &url,
+                             const QByteArray &body, const QString &token,
+                             ReplyHandler handler) {
+  QNetworkRequest request(url);
+  request.setRawHeader("Authorization", token.toUtf8());
+  request.setHeader(QNetworkRequest::ContentTypeHeader,
+                    QStringLiteral("application/json"));
+  request.setTransferTimeout(100000);
+
+  QNetworkReply *reply = nullptr;
+  if (method == QStringLiteral("GET"))
+    reply = network_->get(request);
+  else
+    reply = network_->post(request, body);
+
+  QObject::connect(
+      reply, &QNetworkReply::finished, this,
+      [reply, handler = std::move(handler)]() mutable {
+        const QByteArray responseBody = reply->readAll();
+        const int statusCode =
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError networkError = reply->error();
+        const QString networkErrorText = reply->errorString();
+        reply->deleteLater();
+
+        QJsonParseError parseError;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(responseBody, &parseError);
+        const QJsonObject response = document.object();
+        const bool apiRejected =
+            response.contains(QStringLiteral("success")) &&
+            !response.value(QStringLiteral("success")).toBool();
+        const bool success = networkError == QNetworkReply::NoError &&
+                             statusCode >= 200 && statusCode < 300 &&
+                             !apiRejected;
+
+        QString error;
+        if (!success) {
+          error = response.value(QStringLiteral("message")).toString();
+          if (error.isEmpty())
+            error = response.value(QStringLiteral("code")).toString();
+          if (error.isEmpty() && networkError != QNetworkReply::NoError)
+            error = networkErrorText;
+          if (error.isEmpty())
+            error = QStringLiteral("MAX API вернул HTTP %1").arg(statusCode);
+          if (parseError.error != QJsonParseError::NoError &&
+              networkError == QNetworkReply::NoError)
+            error += QStringLiteral(" (%1)").arg(parseError.errorString());
+        }
+        handler(success, response, error);
+      });
+}

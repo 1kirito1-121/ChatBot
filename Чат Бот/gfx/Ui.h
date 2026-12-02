@@ -1,0 +1,30 @@
+#pragma once
+
+#include "../include/BotCredentials.h"
+#include "../include/BotRunner.h"
+#include "../include/ScenarioManager.h"
+#include "UiScenario.h"
+
+#include <QMainWindow>
+
+class QListWidget;
+class QPushButton;
+class QStackedWidget;
+
+class MainWindow final : public QMainWindow {
+public:
+  explicit MainWindow(QWidget *parent = nullptr);
+
+private:
+  void refreshScenarioList();
+  void showEditor(int scenarioIndex = -1);
+  void showScenarioList();
+
+  QListWidget *scenarioList_ = nullptr;
+  QPushButton *launchButton_ = nullptr;
+  QStackedWidget *pages_ = nullptr;
+  ScenarioEditorWidget *editor_ = nullptr;
+  BotRunner *botRunner_ = nullptr;
+  ScenarioManager scenarioManager_;
+  QVector<Scenario> scenarios_;
+};
