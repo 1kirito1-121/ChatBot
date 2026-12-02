@@ -1,0 +1,4 @@
+chat_bot_scenarios_autogen/timestamp: \
+	/home/kirito/Практика/Чат\ Бот/scr/CMakeLists.txt \
+	/home/kirito/Практика/Чат\ Бот/scr/ScenarioManager.cpp \
+	/usr/bin/cmake

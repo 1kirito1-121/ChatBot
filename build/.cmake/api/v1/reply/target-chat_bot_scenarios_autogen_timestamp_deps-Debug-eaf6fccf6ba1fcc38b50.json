@@ -1,0 +1,47 @@
+{
+	"backtrace" : 0,
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : 
+		[
+			"\u0427\u0430\u0442 \u0411\u043e\u0442/scr/CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			}
+		]
+	},
+	"codemodelVersion" : 
+	{
+		"major" : 2,
+		"minor" : 12
+	},
+	"id" : "chat_bot_scenarios_autogen_timestamp_deps::@f8aba89b75fc4e8d91b9",
+	"isGeneratorProvided" : true,
+	"name" : "chat_bot_scenarios_autogen_timestamp_deps",
+	"orderDependencies" : 
+	[
+		{
+			"backtrace" : 0,
+			"id" : "Qt6::moc::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 0,
+			"id" : "Qt6::uic::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 0,
+			"id" : "Qt6::Core::@6890427a1f51a3e7e1df"
+		}
+	],
+	"paths" : 
+	{
+		"build" : "\u0427\u0430\u0442 \u0411\u043e\u0442/scr",
+		"source" : "\u0427\u0430\u0442 \u0411\u043e\u0442/scr"
+	},
+	"sources" : [],
+	"type" : "UTILITY"
+}

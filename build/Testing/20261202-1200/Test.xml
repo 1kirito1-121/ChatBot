@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Site BuildName="Linux-clang++"
+	BuildStamp="20261202-1200-Experimental"
+	Name="Kirito-121"
+	Generator="ctest-4.5.0"
+	CompilerName="/usr/bin/clang++"
+	CompilerVersion="23.1.5"
+	OSName="Linux"
+	Hostname="Kirito-121"
+	OSRelease="7.3.4-arch1-2"
+	OSVersion="#1 SMP PREEMPT_DYNAMIC Thu, 12 Nov 2026 20:11:37 +0000"
+	OSPlatform="x86_64"
+	Is64Bits="1"
+	VendorString="GenuineIntel"
+	VendorID="Intel Corporation"
+	FamilyID="6"
+	ModelID="156"
+	ModelName="Intel(R) Celeron(R) N5095 @ 2.00GHz"
+	ProcessorCacheSize="4096"
+	NumberOfLogicalCPU="4"
+	NumberOfPhysicalCPU="4"
+	TotalVirtualMemory="7879"
+	TotalPhysicalMemory="15757"
+	LogicalProcessorsPerPhysical="1"
+	ProcessorClockFrequency="2000.000000"
+	>
+	<Testing>
+		<StartDateTime>Dec 02 15:01 MSK</StartDateTime>
+		<StartTestTime>1796212905</StartTestTime>
+		<TestList/>
+		<EndDateTime>Dec 02 15:01 MSK</EndDateTime>
+		<EndTestTime>1796212905</EndTestTime>
+		<ElapsedMinutes>0</ElapsedMinutes>
+	</Testing>
+</Site>

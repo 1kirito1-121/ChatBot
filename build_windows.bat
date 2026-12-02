@@ -10,4 +10,4 @@ if not "%build_exit_code%"=="0" (
     echo Windows build completed. Open build-windows\package\chat_bot.exe
 )
 pause
-exit /b %build_exit_code%
+exit /b %build_exit_code

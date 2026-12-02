@@ -1,0 +1,7 @@
+chat_bot_graphics_autogen/timestamp: \
+	/home/kirito/Практика/Чат\ Бот/gfx/CMakeLists.txt \
+	/home/kirito/Практика/Чат\ Бот/gfx/Ui.cpp \
+	/home/kirito/Практика/Чат\ Бот/gfx/Ui.h \
+	/home/kirito/Практика/Чат\ Бот/gfx/UiScenario.cpp \
+	/home/kirito/Практика/Чат\ Бот/gfx/UiScenario.h \
+	/usr/bin/cmake

@@ -1,0 +1,116 @@
+[
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/gfx/chat_bot_graphics_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/gfx/CMakeFiles/chat_bot_graphics.dir/chat_bot_graphics_autogen/mocs_compilation.cpp.o\" -c \"/home/kirito/Практика/build/Чат Бот/gfx/chat_bot_graphics_autogen/mocs_compilation.cpp\"",
+  "file": "/home/kirito/Практика/build/Чат Бот/gfx/chat_bot_graphics_autogen/mocs_compilation.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/gfx/CMakeFiles/chat_bot_graphics.dir/chat_bot_graphics_autogen/mocs_compilation.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/gfx/chat_bot_graphics_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/gfx/CMakeFiles/chat_bot_graphics.dir/Ui.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/gfx/Ui.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/gfx/Ui.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/gfx/CMakeFiles/chat_bot_graphics.dir/Ui.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/gfx/chat_bot_graphics_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/gfx/CMakeFiles/chat_bot_graphics.dir/UiScenario.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/gfx/UiScenario.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/gfx/UiScenario.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/gfx/CMakeFiles/chat_bot_graphics.dir/UiScenario.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_scenarios_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtCore -isystem /usr/include/qt6 -isystem /usr/lib/qt6/mkspecs/linux-g++ -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot_scenarios.dir/chat_bot_scenarios_autogen/mocs_compilation.cpp.o\" -c \"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_scenarios_autogen/mocs_compilation.cpp\"",
+  "file": "/home/kirito/Практика/build/Чат Бот/scr/chat_bot_scenarios_autogen/mocs_compilation.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot_scenarios.dir/chat_bot_scenarios_autogen/mocs_compilation.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_scenarios_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtCore -isystem /usr/include/qt6 -isystem /usr/lib/qt6/mkspecs/linux-g++ -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot_scenarios.dir/ScenarioManager.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/scr/ScenarioManager.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/scr/ScenarioManager.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot_scenarios.dir/ScenarioManager.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtNetwork -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot.dir/chat_bot_autogen/mocs_compilation.cpp.o\" -c \"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/mocs_compilation.cpp\"",
+  "file": "/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/mocs_compilation.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot.dir/chat_bot_autogen/mocs_compilation.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtNetwork -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot.dir/main.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/scr/main.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/scr/main.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot.dir/main.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtNetwork -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot.dir/BotRunner.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/scr/BotRunner.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/scr/BotRunner.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot.dir/BotRunner.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtNetwork -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot.dir/FileManager.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/scr/FileManager.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/scr/FileManager.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot.dir/FileManager.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtNetwork -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot.dir/HttpClient.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/scr/HttpClient.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/scr/HttpClient.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot.dir/HttpClient.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtNetwork -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot.dir/BotCredentials.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/scr/BotCredentials.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/scr/BotCredentials.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot.dir/BotCredentials.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/chat_bot_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtTest -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/chat_bot_tests.dir/chat_bot_tests_autogen/mocs_compilation.cpp.o\" -c \"/home/kirito/Практика/build/Чат Бот/test/chat_bot_tests_autogen/mocs_compilation.cpp\"",
+  "file": "/home/kirito/Практика/build/Чат Бот/test/chat_bot_tests_autogen/mocs_compilation.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/chat_bot_tests.dir/chat_bot_tests_autogen/mocs_compilation.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/chat_bot_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtTest -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/chat_bot_tests.dir/ScenarioEditorTests.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/test/ScenarioEditorTests.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/test/ScenarioEditorTests.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/chat_bot_tests.dir/ScenarioEditorTests.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/scenario_manager_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtCore -isystem /usr/include/qt6 -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtTest -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/scenario_manager_tests.dir/scenario_manager_tests_autogen/mocs_compilation.cpp.o\" -c \"/home/kirito/Практика/build/Чат Бот/test/scenario_manager_tests_autogen/mocs_compilation.cpp\"",
+  "file": "/home/kirito/Практика/build/Чат Бот/test/scenario_manager_tests_autogen/mocs_compilation.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/scenario_manager_tests.dir/scenario_manager_tests_autogen/mocs_compilation.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/scenario_manager_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtCore -isystem /usr/include/qt6 -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtTest -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/scenario_manager_tests.dir/ScenarioManagerTests.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/test/ScenarioManagerTests.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/test/ScenarioManagerTests.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/scenario_manager_tests.dir/ScenarioManagerTests.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/utility_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/test/../include\" -isystem /usr/include/qt6/QtTest -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/utility_tests.dir/utility_tests_autogen/mocs_compilation.cpp.o\" -c \"/home/kirito/Практика/build/Чат Бот/test/utility_tests_autogen/mocs_compilation.cpp\"",
+  "file": "/home/kirito/Практика/build/Чат Бот/test/utility_tests_autogen/mocs_compilation.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/utility_tests.dir/utility_tests_autogen/mocs_compilation.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/utility_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/test/../include\" -isystem /usr/include/qt6/QtTest -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/utility_tests.dir/UtilityTests.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/test/UtilityTests.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/test/UtilityTests.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/utility_tests.dir/UtilityTests.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/utility_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/test/../include\" -isystem /usr/include/qt6/QtTest -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/utility_tests.dir/__/scr/FileManager.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/scr/FileManager.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/scr/FileManager.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/utility_tests.dir/__/scr/FileManager.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/utility_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/test/../include\" -isystem /usr/include/qt6/QtTest -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/utility_tests.dir/__/scr/BotCredentials.cpp.o\" -c \"/home/kirito/Практика/Чат Бот/scr/BotCredentials.cpp\"",
+  "file": "/home/kirito/Практика/Чат Бот/scr/BotCredentials.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/utility_tests.dir/__/scr/BotCredentials.cpp.o"
+}
+]

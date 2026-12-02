@@ -1,0 +1,50 @@
+{
+	"backtraceGraph" : 
+	{
+		"commands" : 
+		[
+			"install"
+		],
+		"files" : 
+		[
+			"\u0427\u0430\u0442 \u0411\u043e\u0442/scr/CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			},
+			{
+				"command" : 0,
+				"file" : 0,
+				"line" : 29,
+				"parent" : 0
+			}
+		]
+	},
+	"codemodelVersion" : 
+	{
+		"major" : 2,
+		"minor" : 12
+	},
+	"installers" : 
+	[
+		{
+			"backtrace" : 1,
+			"component" : "Unspecified",
+			"destination" : ".",
+			"paths" : 
+			[
+				"\u0427\u0430\u0442 \u0411\u043e\u0442/scr/chat_bot"
+			],
+			"targetId" : "chat_bot::@f8aba89b75fc4e8d91b9",
+			"targetIndex" : 28,
+			"type" : "target"
+		}
+	],
+	"paths" : 
+	{
+		"build" : "\u0427\u0430\u0442 \u0411\u043e\u0442/scr",
+		"source" : "\u0427\u0430\u0442 \u0411\u043e\u0442/scr"
+	}
+}

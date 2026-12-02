@@ -1,0 +1,100 @@
+{
+	"backtrace" : 0,
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : 
+		[
+			"\u0427\u0430\u0442 \u0411\u043e\u0442/gfx/CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			}
+		]
+	},
+	"codemodelVersion" : 
+	{
+		"major" : 2,
+		"minor" : 12
+	},
+	"dependencies" : 
+	[
+		{
+			"id" : "chat_bot_graphics_autogen_timestamp_deps::@3ff45f159dcbfe7141b8"
+		}
+	],
+	"id" : "chat_bot_graphics_autogen::@3ff45f159dcbfe7141b8",
+	"isGeneratorProvided" : true,
+	"name" : "chat_bot_graphics_autogen",
+	"orderDependencies" : 
+	[
+		{
+			"id" : "Qt6::moc::@6890427a1f51a3e7e1df"
+		},
+		{
+			"id" : "Qt6::uic::@6890427a1f51a3e7e1df"
+		},
+		{
+			"id" : "chat_bot_graphics_autogen_timestamp_deps::@3ff45f159dcbfe7141b8"
+		}
+	],
+	"paths" : 
+	{
+		"build" : "\u0427\u0430\u0442 \u0411\u043e\u0442/gfx",
+		"source" : "\u0427\u0430\u0442 \u0411\u043e\u0442/gfx"
+	},
+	"sourceGroups" : 
+	[
+		{
+			"name" : "",
+			"sourceIndexes" : 
+			[
+				0
+			]
+		},
+		{
+			"name" : "CMake Rules",
+			"sourceIndexes" : 
+			[
+				1,
+				2
+			]
+		}
+	],
+	"sources" : 
+	[
+		{
+			"backtrace" : 0,
+			"backtraces" : 
+			[
+				0
+			],
+			"isGenerated" : true,
+			"path" : "build/\u0427\u0430\u0442 \u0411\u043e\u0442/gfx/CMakeFiles/chat_bot_graphics_autogen",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 0,
+			"backtraces" : 
+			[
+				0
+			],
+			"isGenerated" : true,
+			"path" : "build/\u0427\u0430\u0442 \u0411\u043e\u0442/gfx/CMakeFiles/chat_bot_graphics_autogen.rule",
+			"sourceGroupIndex" : 1
+		},
+		{
+			"backtrace" : 0,
+			"backtraces" : 
+			[
+				0
+			],
+			"isGenerated" : true,
+			"path" : "build/\u0427\u0430\u0442 \u0411\u043e\u0442/gfx/chat_bot_graphics_autogen/timestamp.rule",
+			"sourceGroupIndex" : 1
+		}
+	],
+	"type" : "UTILITY"
+}

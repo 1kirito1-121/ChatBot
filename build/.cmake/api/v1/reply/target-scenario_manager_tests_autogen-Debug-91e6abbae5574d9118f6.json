@@ -1,0 +1,100 @@
+{
+	"backtrace" : 0,
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : 
+		[
+			"\u0427\u0430\u0442 \u0411\u043e\u0442/test/CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			}
+		]
+	},
+	"codemodelVersion" : 
+	{
+		"major" : 2,
+		"minor" : 12
+	},
+	"dependencies" : 
+	[
+		{
+			"id" : "scenario_manager_tests_autogen_timestamp_deps::@0ade103b6c87636072ce"
+		}
+	],
+	"id" : "scenario_manager_tests_autogen::@0ade103b6c87636072ce",
+	"isGeneratorProvided" : true,
+	"name" : "scenario_manager_tests_autogen",
+	"orderDependencies" : 
+	[
+		{
+			"id" : "Qt6::moc::@6890427a1f51a3e7e1df"
+		},
+		{
+			"id" : "Qt6::uic::@6890427a1f51a3e7e1df"
+		},
+		{
+			"id" : "scenario_manager_tests_autogen_timestamp_deps::@0ade103b6c87636072ce"
+		}
+	],
+	"paths" : 
+	{
+		"build" : "\u0427\u0430\u0442 \u0411\u043e\u0442/test",
+		"source" : "\u0427\u0430\u0442 \u0411\u043e\u0442/test"
+	},
+	"sourceGroups" : 
+	[
+		{
+			"name" : "",
+			"sourceIndexes" : 
+			[
+				0
+			]
+		},
+		{
+			"name" : "CMake Rules",
+			"sourceIndexes" : 
+			[
+				1,
+				2
+			]
+		}
+	],
+	"sources" : 
+	[
+		{
+			"backtrace" : 0,
+			"backtraces" : 
+			[
+				0
+			],
+			"isGenerated" : true,
+			"path" : "build/\u0427\u0430\u0442 \u0411\u043e\u0442/test/CMakeFiles/scenario_manager_tests_autogen",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 0,
+			"backtraces" : 
+			[
+				0
+			],
+			"isGenerated" : true,
+			"path" : "build/\u0427\u0430\u0442 \u0411\u043e\u0442/test/CMakeFiles/scenario_manager_tests_autogen.rule",
+			"sourceGroupIndex" : 1
+		},
+		{
+			"backtrace" : 0,
+			"backtraces" : 
+			[
+				0
+			],
+			"isGenerated" : true,
+			"path" : "build/\u0427\u0430\u0442 \u0411\u043e\u0442/test/scenario_manager_tests_autogen/timestamp.rule",
+			"sourceGroupIndex" : 1
+		}
+	],
+	"type" : "UTILITY"
+}
