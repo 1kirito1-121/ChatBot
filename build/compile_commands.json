@@ -67,6 +67,12 @@
 },
 {
   "directory": "/home/kirito/Практика/build",
+  "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_NETWORK_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -I\"/home/kirito/Практика/Чат Бот/scr/../include\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtNetwork -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/scr/CMakeFiles/chat_bot.dir/chat_bot_autogen/EWIEGA46WW/qrc_certs.cpp.o\" -c \"/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/EWIEGA46WW/qrc_certs.cpp\"",
+  "file": "/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/EWIEGA46WW/qrc_certs.cpp",
+  "output": "/home/kirito/Практика/build/Чат Бот/scr/CMakeFiles/chat_bot.dir/chat_bot_autogen/EWIEGA46WW/qrc_certs.cpp.o"
+},
+{
+  "directory": "/home/kirito/Практика/build",
   "command": "/usr/bin/clang++ -DQT_CORE_LIB -DQT_GUI_LIB -DQT_TESTCASE_BUILDDIR=\"\\\"/home/kirito/Практика/build/Чат Бот/test\\\"\" -DQT_TESTCASE_SOURCEDIR=\"\\\"/home/kirito/Практика/Чат Бот/test\\\"\" -DQT_TESTLIB_LIB -DQT_WIDGETS_LIB -I\"/home/kirito/Практика/build/Чат Бот/test/chat_bot_tests_autogen/include\" -I\"/home/kirito/Практика/Чат Бот/gfx\" -isystem /usr/include/qt6/QtWidgets -isystem /usr/include/qt6 -isystem /usr/include/qt6/QtCore -isystem /usr/lib/qt6/mkspecs/linux-g++ -isystem /usr/include/qt6/QtGui -isystem /usr/include/qt6/QtTest -g -std=gnu++17 -Wall -Wextra -Wpedantic -fno-direct-access-external-data -o \"Чат Бот/test/CMakeFiles/chat_bot_tests.dir/chat_bot_tests_autogen/mocs_compilation.cpp.o\" -c \"/home/kirito/Практика/build/Чат Бот/test/chat_bot_tests_autogen/mocs_compilation.cpp\"",
   "file": "/home/kirito/Практика/build/Чат Бот/test/chat_bot_tests_autogen/mocs_compilation.cpp",
   "output": "/home/kirito/Практика/build/Чат Бот/test/CMakeFiles/chat_bot_tests.dir/chat_bot_tests_autogen/mocs_compilation.cpp.o"

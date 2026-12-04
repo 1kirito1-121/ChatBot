@@ -6,7 +6,8 @@
 	"CMAKE_EXECUTABLE" : "/usr/bin/cmake",
 	"CMAKE_LIST_FILES" : 
 	[
-		"/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/CMakeLists.txt"
+		"/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/CMakeLists.txt",
+		"/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/certs.qrc"
 	],
 	"CMAKE_SOURCE_DIR" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430",
 	"CROSS_CONFIG" : false,

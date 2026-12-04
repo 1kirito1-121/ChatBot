@@ -11,6 +11,7 @@ add_executable(chat_bot
 	FileManager.cpp
 	HttpClient.cpp
 	BotCredentials.cpp
+	certs.qrc	
 	../include/BotRunner.h
 	../include/HttpClient.h
 )

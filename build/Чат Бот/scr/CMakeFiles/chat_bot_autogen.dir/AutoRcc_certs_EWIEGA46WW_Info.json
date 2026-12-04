@@ -1,0 +1,26 @@
+{
+	"BUILD_DIR" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/build/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/chat_bot_autogen",
+	"CMAKE_BINARY_DIR" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/build",
+	"CMAKE_CURRENT_BINARY_DIR" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/build/\u0427\u0430\u0442 \u0411\u043e\u0442/scr",
+	"CMAKE_CURRENT_SOURCE_DIR" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/\u0427\u0430\u0442 \u0411\u043e\u0442/scr",
+	"CMAKE_SOURCE_DIR" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430",
+	"CROSS_CONFIG" : false,
+	"GENERATOR" : "Ninja",
+	"INCLUDE_DIR" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/build/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/chat_bot_autogen/include",
+	"INPUTS" : 
+	[
+		"/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/certs/russian_trusted_root_ca.pem",
+		"/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/certs/russian_trusted_sub_ca.pem"
+	],
+	"LOCK_FILE" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/build/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/CMakeFiles/chat_bot_autogen.dir/AutoRcc_certs_EWIEGA46WW_Lock.lock",
+	"MULTI_CONFIG" : false,
+	"OPTIONS" : [ "-name", "certs" ],
+	"OUTPUT_CHECKSUM" : "EWIEGA46WW",
+	"OUTPUT_NAME" : "qrc_certs.cpp",
+	"RCC_EXECUTABLE" : "/usr/lib/qt6/rcc",
+	"RCC_LIST_OPTIONS" : [ "--list" ],
+	"SETTINGS_FILE" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/build/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/CMakeFiles/chat_bot_autogen.dir/AutoRcc_certs_EWIEGA46WW_Used.txt",
+	"SOURCE" : "/home/kirito/\u041f\u0440\u0430\u043a\u0442\u0438\u043a\u0430/\u0427\u0430\u0442 \u0411\u043e\u0442/scr/certs.qrc",
+	"USE_BETTER_GRAPH" : true,
+	"VERBOSITY" : 0
+}

@@ -8,6 +8,7 @@ chat_bot_autogen/timestamp: \
 	/home/kirito/Практика/Чат\ Бот/scr/CMakeLists.txt \
 	/home/kirito/Практика/Чат\ Бот/scr/FileManager.cpp \
 	/home/kirito/Практика/Чат\ Бот/scr/HttpClient.cpp \
+	/home/kirito/Практика/Чат\ Бот/scr/certs.qrc \
 	/home/kirito/Практика/Чат\ Бот/scr/main.cpp \
 	/usr/include/alloca.h \
 	/usr/include/asm-generic/bitsperlong.h \

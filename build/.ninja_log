@@ -1,8 +1,8 @@
 # ninja log v7
-4	104	1796212817039003586	Чат Бот/scr/chat_bot_scenarios_autogen/timestamp	ff393b50d0577fbf
-4	104	1796212817039003586	Чат Бот/scr/chat_bot_scenarios_autogen/mocs_compilation.cpp	ff393b50d0577fbf
-4	104	1796212817039003586	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_scenarios_autogen/timestamp	ff393b50d0577fbf
-4	104	1796212817039003586	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_scenarios_autogen/mocs_compilation.cpp	ff393b50d0577fbf
+7	119	1796382877572983543	Чат Бот/scr/chat_bot_scenarios_autogen/timestamp	ff393b50d0577fbf
+7	119	1796382877572983543	Чат Бот/scr/chat_bot_scenarios_autogen/mocs_compilation.cpp	ff393b50d0577fbf
+7	119	1796382877572983543	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_scenarios_autogen/timestamp	ff393b50d0577fbf
+7	119	1796382877572983543	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_scenarios_autogen/mocs_compilation.cpp	ff393b50d0577fbf
 4	126	1796212817041003419	Чат Бот/gfx/chat_bot_graphics_autogen/timestamp	2717916b93d4d105
 4	126	1796212817041003419	Чат Бот/gfx/chat_bot_graphics_autogen/mocs_compilation.cpp	2717916b93d4d105
 4	126	1796212817041003419	/home/kirito/Практика/build/Чат Бот/gfx/chat_bot_graphics_autogen/timestamp	2717916b93d4d105
@@ -26,10 +26,10 @@
 132	11817	1796212817089999339	Чат Бот/gfx/CMakeFiles/chat_bot_graphics.dir/Ui.cpp.o	e44675177b85b92c
 11783	11849	1796212828742064162	Чат Бот/test/CMakeFiles/scenario_manager_tests.dir/scenario_manager_tests_autogen/mocs_compilation.cpp.o	ace57ec106cfa529
 11818	11889	1796212828777372283	Чат Бот/gfx/libchat_bot_graphics.a	4838b569ada3f8d1
-11890	12646	1796212829582908149	Чат Бот/scr/chat_bot_autogen/timestamp	8318bb48d26ca8b0
-11890	12646	1796212829582908149	Чат Бот/scr/chat_bot_autogen/mocs_compilation.cpp	8318bb48d26ca8b0
-11890	12646	1796212829582908149	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/timestamp	8318bb48d26ca8b0
-11890	12646	1796212829582908149	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/mocs_compilation.cpp	8318bb48d26ca8b0
+119	292	1796382877685015735	Чат Бот/scr/chat_bot_autogen/timestamp	8318bb48d26ca8b0
+119	292	1796382877685015735	Чат Бот/scr/chat_bot_autogen/mocs_compilation.cpp	8318bb48d26ca8b0
+119	292	1796382877685015735	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/timestamp	8318bb48d26ca8b0
+119	292	1796382877685015735	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/mocs_compilation.cpp	8318bb48d26ca8b0
 11892	13447	1796212830382834705	Чат Бот/test/chat_bot_tests_autogen/timestamp	e52a2902a6d5d4a2
 11892	13447	1796212830382834705	Чат Бот/test/chat_bot_tests_autogen/mocs_compilation.cpp	e52a2902a6d5d4a2
 11892	13447	1796212830382834705	/home/kirito/Практика/build/Чат Бот/test/chat_bot_tests_autogen/timestamp	e52a2902a6d5d4a2
@@ -40,11 +40,14 @@
 22211	22312	1796212839169001265	Чат Бот/test/CMakeFiles/chat_bot_tests.dir/chat_bot_tests_autogen/mocs_compilation.cpp.o	afb8705aed13504
 12647	24014	1796212829604906136	Чат Бот/scr/CMakeFiles/chat_bot.dir/chat_bot_autogen/mocs_compilation.cpp.o	71dbb9e65d87d73
 12653	24100	1796212829610905587	Чат Бот/scr/CMakeFiles/chat_bot.dir/BotRunner.cpp.o	cc710db3133320bb
-12	671	1796212876052027172	Чат Бот/test/utility_tests	aedddd8123cfb212
+27	1330	1796383890860533769	Чат Бот/test/utility_tests	aedddd8123cfb212
 21089	26305	1796212838047110392	Чат Бот/scr/CMakeFiles/chat_bot.dir/BotCredentials.cpp.o	3c059abda3e1b400
 11785	27464	1796212828742984834	Чат Бот/test/CMakeFiles/scenario_manager_tests.dir/ScenarioManagerTests.cpp.o	d155700d21bb08d8
-10	806	1796212876050948842	Чат Бот/test/scenario_manager_tests	5c9bc7daa73eee1
-18769	27845	1796212835727333481	Чат Бот/scr/CMakeFiles/chat_bot.dir/HttpClient.cpp.o	1f3d3418462b9025
-8	1254	1796212876048027641	Чат Бот/scr/chat_bot	f1351a46ade4f902
+25	1365	1796383890858534410	Чат Бот/test/scenario_manager_tests	5c9bc7daa73eee1
+466	11109	1796380704240896223	Чат Бот/scr/CMakeFiles/chat_bot.dir/HttpClient.cpp.o	1f3d3418462b9025
+12	2037	1796383890846538260	Чат Бот/scr/chat_bot	2fec4301f1029982
 22312	34346	1796212839269991390	Чат Бот/test/CMakeFiles/chat_bot_tests.dir/ScenarioEditorTests.cpp.o	582a84e3d4d8f1eb
-10	1108	1796212876050027406	Чат Бот/test/chat_bot_tests	472a9bea46e6263f
+20	1959	1796383890853536014	Чат Бот/test/chat_bot_tests	472a9bea46e6263f
+44	186	1796381268542062721	Чат Бот/scr/chat_bot_autogen/EWIEGA46WW/qrc_certs.cpp	7dbd94a463158d3d
+44	186	1796381268542062721	/home/kirito/Практика/build/Чат Бот/scr/chat_bot_autogen/EWIEGA46WW/qrc_certs.cpp	7dbd94a463158d3d
+186	326	1796381268553038319	Чат Бот/scr/CMakeFiles/chat_bot.dir/chat_bot_autogen/EWIEGA46WW/qrc_certs.cpp.o	533f65c9d44694c

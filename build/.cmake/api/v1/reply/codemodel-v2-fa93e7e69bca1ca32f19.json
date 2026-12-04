@@ -1045,7 +1045,7 @@
 				{
 					"build" : "\u0427\u0430\u0442 \u0411\u043e\u0442/scr",
 					"hasInstallRule" : true,
-					"jsonFile" : "directory-\u0427\u0430\u0442 \u0411\u043e\u0442.scr-Debug-358ef0ddc4b6b9e1ce79.json",
+					"jsonFile" : "directory-\u0427\u0430\u0442 \u0411\u043e\u0442.scr-Debug-fd12708da1b6a8393e32.json",
 					"minimumCMakeVersion" : 
 					{
 						"string" : "3.16"
@@ -1479,7 +1479,7 @@
 				{
 					"directoryIndex" : 2,
 					"id" : "chat_bot::@f8aba89b75fc4e8d91b9",
-					"jsonFile" : "target-chat_bot-Debug-d4459341ab1cbe376f6d.json",
+					"jsonFile" : "target-chat_bot-Debug-74b9630dc5b3bcc1dae9.json",
 					"name" : "chat_bot",
 					"projectIndex" : 0
 				},

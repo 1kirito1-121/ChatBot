@@ -13,7 +13,16 @@ const QUrl apiBaseUrl(QStringLiteral("https://platform-api2.max.ru"));
 }
 
 HttpClient::HttpClient(QObject *parent)
-    : QObject(parent), network_(new QNetworkAccessManager(this)) {}
+    : QObject(parent), network_(new QNetworkAccessManager(this)) {
+  QSslConfiguration sslConfig = QSslConfiguration::defaultConfiguration();
+  sslConfig.addCaCertificates(
+      QSslCertificate::fromPath(QStringLiteral(":/certs/certs/russian_trusted_root_ca.pem")));
+  sslConfig.addCaCertificates(
+      QSslCertificate::fromPath(QStringLiteral(":/certs/certs/russian_trusted_sub_ca.pem")));
+  QSslConfiguration::setDefaultConfiguration(sslConfig);
+}
+
+
 
 void HttpClient::sendMessage(const QString &token, qint64 chatId,
                              const QJsonObject &message, ReplyHandler handler) {
