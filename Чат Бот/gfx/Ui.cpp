@@ -14,6 +14,9 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QVBoxLayout>
+#include <QSettings>
+#include <QJsonArray>
+#include <QJsonObject>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), scenarioManager_(QStandardPaths::writableLocation(
@@ -55,14 +58,22 @@ MainWindow::MainWindow(QWidget *parent)
   launchButton_->setToolTip(QStringLiteral("Запустить бота"));
   launchButton_->setFixedSize(76, 76);
   launchButton_->setEnabled(false);
+
+  changeTokenButton_ = new QPushButton(QStringLiteral("⚙"));
+  changeTokenButton_->setToolTip(QStringLiteral("Изменить токен бота"));
+  changeTokenButton_->setFixedSize(32, 32);
+
   auto *launchColumn = new QVBoxLayout;
   launchColumn->setSpacing(6);
   launchColumn->setAlignment(Qt::AlignCenter);
   launchColumn->addWidget(launchButton_, 0, Qt::AlignCenter);
+  
   auto *launchCaption = new QLabel(QStringLiteral("Запустить бота"));
   launchCaption->setAlignment(Qt::AlignCenter);
   launchCaption->setStyleSheet("color: #545d58; font-weight: 600;");
   launchColumn->addWidget(launchCaption);
+  launchColumn->addWidget(changeTokenButton_, 0, Qt::AlignCenter);
+
   auto *launchRow = new QHBoxLayout;
   launchRow->addStretch();
   launchRow->addLayout(launchColumn);
@@ -94,6 +105,9 @@ MainWindow::MainWindow(QWidget *parent)
 
   QObject::connect(addButton, &QPushButton::clicked, this,
                    [this] { showEditor(); });
+
+  QObject::connect(changeTokenButton_, &QPushButton::clicked, this, &MainWindow::changeToken);
+
   QObject::connect(launchButton_, &QPushButton::clicked, this, [this] {
     if (botRunner_ && botRunner_->isRunning()) {
       botRunner_->stop();
@@ -104,36 +118,37 @@ MainWindow::MainWindow(QWidget *parent)
     if (row < 0 || row >= scenarios_.size())
       return;
 
-    bool accepted = false;
-    const QString token = QInputDialog::getText(
-        this, QStringLiteral("Подключение к MAX"),
-        QStringLiteral("Токен бота (можно задать MAX_BOT_TOKEN):"),
-        QLineEdit::Password, qEnvironmentVariable("MAX_BOT_TOKEN"), &accepted);
-    if (!accepted)
-      return;
-    const QString chatId = QInputDialog::getText(
-        this, QStringLiteral("Подключение к MAX"),
-        QStringLiteral("ID чата (можно задать MAX_CHAT_ID):"),
-        QLineEdit::Normal, qEnvironmentVariable("MAX_CHAT_ID"), &accepted);
-    if (!accepted)
-      return;
+    // 1. Получаем токен из QSettings
+    QSettings settings;
+    QString token = settings.value("bot_token").toString();
 
-    BotCredentials credentials;
-    QString error;
-    if (!parseBotCredentials(token, chatId, &credentials, &error)) {
-      QMessageBox::warning(this, QStringLiteral("Проверьте настройки"), error);
-      return;
+    // Если токена нет — просим ввести
+    if (token.trimmed().isEmpty()) {
+      bool accepted = false;
+      token = QInputDialog::getText(
+          this, QStringLiteral("Подключение к MAX"),
+          QStringLiteral("Введите токен бота (он сохранится):"),
+          QLineEdit::Password, qEnvironmentVariable("MAX_BOT_TOKEN"), &accepted);
+      
+      if (!accepted || token.trimmed().isEmpty())
+        return;
+        
+      settings.setValue("bot_token", token.trimmed()); // Сохраняем!
     }
 
+    // 2. Сразу запускаем бота (он сам будет слушать всех)
+    statusBar()->showMessage(QStringLiteral("Запуск бота..."));
+    
     botRunner_ = new BotRunner(this);
     BotRunner *runner = botRunner_;
+    
     QObject::connect(
         runner, &BotRunner::statusChanged, this,
         [this](const QString &status) { statusBar()->showMessage(status); });
     QObject::connect(runner, &BotRunner::errorOccurred, this,
                      [this](const QString &errorMessage) {
-                       QMessageBox::warning(this, QStringLiteral("Ошибка MAX"),
-                                            errorMessage);
+                       // Вместо QMessageBox (который блокирует работу) просто пишем в статус-бар
+                       statusBar()->showMessage(QStringLiteral("Ошибка: %1").arg(errorMessage), 5000);
                      });
     QObject::connect(runner, &BotRunner::stopped, this, [this, runner] {
       if (botRunner_ != runner)
@@ -145,13 +160,16 @@ MainWindow::MainWindow(QWidget *parent)
       launchButton_->setEnabled(scenarioList_->currentRow() >= 0);
       runner->deleteLater();
     });
-    if (!runner->start(credentials.token, credentials.chatId,
-                       scenarios_.at(row), &error)) {
-      QMessageBox::warning(this, QStringLiteral("Ошибка запуска"), error);
+    
+    QString startError;
+    // ВОТ ЗДЕСЬ ТОТ САМЫЙ ВЫЗОВ
+    if (!runner->start(token.trimmed(), scenarios_.at(row), &startError)) {
+      QMessageBox::warning(this, QStringLiteral("Ошибка запуска"), startError);
       botRunner_ = nullptr;
       runner->deleteLater();
       return;
     }
+    
     launchButton_->setText(QStringLiteral("■"));
     launchButton_->setAccessibleName(QStringLiteral("Остановить бота"));
     launchButton_->setToolTip(QStringLiteral("Остановить бота"));
@@ -192,6 +210,13 @@ MainWindow::MainWindow(QWidget *parent)
     QMessageBox::warning(this, QStringLiteral("Ошибка чтения сценариев"),
                          loadError);
   refreshScenarioList();
+}
+
+void MainWindow::changeToken() {
+  QSettings settings;
+  settings.remove("bot_token");
+  QMessageBox::information(this, QStringLiteral("Смена токена"), 
+      QStringLiteral("Токен удален. При следующем запуске вам будет предложено ввести новый."));
 }
 
 void MainWindow::refreshScenarioList() {

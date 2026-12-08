@@ -278,10 +278,10 @@
  mdp:/usr/include/locale.h
  mdp:/usr/include/pthread.h
  mdp:/usr/include/qt6/QtCore/QByteArray
+ mdp:/usr/include/qt6/QtCore/QHash
  mdp:/usr/include/qt6/QtCore/QJsonObject
  mdp:/usr/include/qt6/QtCore/QObject
  mdp:/usr/include/qt6/QtCore/QString
- mdp:/usr/include/qt6/QtCore/QStringList
  mdp:/usr/include/qt6/QtCore/QUrl
  mdp:/usr/include/qt6/QtCore/QVector
  mdp:/usr/include/qt6/QtCore/q17memory.h

@@ -1,18 +1,17 @@
 #pragma once
-
 #include <QString>
-#include <QStringList>
 #include <QVector>
 
 struct ScenarioQuestion {
   QString prompt;
-  QStringList answers;
+  QVector<QString> answers;
+  int correctAnswerIndex = -1; 
 };
 
 struct Scenario {
-  QString name;
-  QStringList greetings;
-  QVector<ScenarioQuestion> questions;
-  QStringList conclusions;
   QString id;
+  QString name;
+  QVector<QString> greetings;
+  QVector<ScenarioQuestion> questions;
+  QVector<QString> conclusions;
 };

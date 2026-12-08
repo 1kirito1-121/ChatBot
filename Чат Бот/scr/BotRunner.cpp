@@ -1,32 +1,34 @@
 #include "../include/BotRunner.h"
 
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTimer>
+#include <memory>
 
 BotRunner::BotRunner(QObject *parent) : QObject(parent), http_(this) {}
 
-bool BotRunner::start(const QString &token, qint64 chatId,
-                      const Scenario &scenario, QString *error) {
-  if (token.trimmed().isEmpty() || chatId <= 0) {
+bool BotRunner::start(const QString &token, const Scenario &scenario,
+                      QString *error) {
+  if (token.trimmed().isEmpty()) {
     if (error)
-      *error = QStringLiteral("Нужны токен MAX и положительный ID чата");
+      *error = QStringLiteral("Нужен токен MAX");
     return false;
   }
   if (running_)
     stop();
 
   token_ = token.trimmed();
-  chatId_ = chatId;
   scenario_ = scenario;
   running_ = true;
   hasMarker_ = false;
-  currentQuestion_ = -1;
-  
-  sentMessageIds_.clear();
+  isPolling_ = false;
+  lastUpdateId_ = -1;
+  marker_ = 0;
+  sessions_.clear();
 
-  emit statusChanged(QStringLiteral("Отправка приветствия…"));
-  sendGreeting(0);
+  emit statusChanged(QStringLiteral("Бот запущен. Ожидание пользователей..."));
+  beginPolling();
   return true;
 }
 
@@ -34,33 +36,83 @@ void BotRunner::stop() {
   if (!running_)
     return;
   running_ = false;
+  isPolling_ = false;
   http_.cancelPendingRequests();
-  emit statusChanged(QStringLiteral("Бот остановлен"));
+  emit statusChanged(QStringLiteral("Бот остановлен вручную"));
   emit stopped();
 }
 
 bool BotRunner::isRunning() const { return running_; }
 
-void BotRunner::sendGreeting(qsizetype index) {
+// --- Очистка чата ---
+void BotRunner::clearChat(qint64 chatId, std::function<void()> onFinished) {
+  http_.getMessages(
+      token_, chatId,
+      [this, chatId, onFinished](bool success, QJsonObject response, QString) {
+        if (!running_)
+          return;
+        if (!success) {
+          onFinished();
+          return;
+        }
+
+        QJsonArray messages = response.value("messages").toArray();
+        if (messages.isEmpty()) {
+          onFinished();
+          return;
+        }
+
+        auto pendingDeletes = std::make_shared<int>(messages.size());
+        auto finishedFlag = std::make_shared<bool>(false);
+
+        for (const QJsonValue &val : messages) {
+          QString msgId =
+              val.toObject().value("body").toObject().value("mid").toString();
+          if (msgId.isEmpty()) {
+            (*pendingDeletes)--;
+            if (*pendingDeletes == 0 && !(*finishedFlag)) {
+              *finishedFlag = true;
+              onFinished();
+            }
+            continue;
+          }
+
+          http_.deleteMessage(
+              token_, chatId, msgId,
+              [this, pendingDeletes, onFinished,
+               finishedFlag](bool, QJsonObject, QString) {
+                (*pendingDeletes)--;
+                if (*pendingDeletes == 0 && !(*finishedFlag) && running_) {
+                  *finishedFlag = true;
+                  QTimer::singleShot(200, this,
+                                     [onFinished]() { onFinished(); });
+                }
+              });
+        }
+      });
+}
+
+// --- Приветствие ---
+void BotRunner::sendGreeting(qint64 chatId, qsizetype index) {
   if (!running_)
     return;
+
   if (index >= scenario_.greetings.size()) {
-    // Больше НЕ переходим к вопросу автоматически:
-    // ждём нажатия кнопки «Начать опрос».
+    sessions_[chatId].currentQuestion = -1;
+    sessions_[chatId].isProcessing = false;
     emit statusChanged(
         QStringLiteral("Ожидание нажатия кнопки «Начать опрос»"));
-    beginPolling();
     return;
   }
 
   const QString text = scenario_.greetings.at(index).trimmed();
   if (text.isEmpty()) {
-    sendGreeting(index + 1);
+    sendGreeting(chatId, index + 1);
     return;
   }
 
   QJsonObject message{{"text", text}};
-
+  // Если это последнее приветствие, добавляем кнопку "Начать опрос"
   if (index + 1 == scenario_.greetings.size()) {
     QJsonObject startButton{{"type", "callback"},
                             {"text", QStringLiteral("Начать опрос")},
@@ -73,30 +125,34 @@ void BotRunner::sendGreeting(qsizetype index) {
                                {"payload", QJsonObject{{"buttons", rows}}}}});
   }
 
-  http_.sendMessage(token_, chatId_, message,
-                    [this, index](bool success, QJsonObject, QString error) {
-                      if (!running_)
-                        return;
-                      if (!success) {
-                        fail(error);
-                        return;
-                      }
-                      QTimer::singleShot(550, this, [this, index] {
-                        sendGreeting(index + 1);
-                      });
-                    });
+  http_.sendMessage(
+      token_, chatId, message,
+      [this, chatId, index](bool success, QJsonObject, QString error) {
+        if (!running_)
+          return;
+        if (!success) {
+          emit errorOccurred("Ошибка отправки приветствия: " + error);
+          return;
+        }
+        QTimer::singleShot(550, this, [this, chatId, index] {
+          sendGreeting(chatId, index + 1);
+        });
+      });
 }
 
-void BotRunner::sendQuestion(qsizetype index) {
+// --- Вопросы ---
+void BotRunner::sendQuestion(qint64 chatId, qsizetype index) {
   if (!running_)
     return;
   if (index >= scenario_.questions.size()) {
-    sendConclusion(0);
+    sendConclusion(chatId, 0);
     return;
   }
 
+  sessions_[chatId].isProcessing = true;
   const ScenarioQuestion &question = scenario_.questions.at(index);
   QJsonObject message{{"text", question.prompt}};
+
   if (!question.answers.isEmpty()) {
     QJsonArray rows;
     for (qsizetype answerIndex = 0; answerIndex < question.answers.size();
@@ -117,144 +173,185 @@ void BotRunner::sendQuestion(qsizetype index) {
   }
 
   http_.sendMessage(
-      token_, chatId_, message,
-      [this, index](bool success, QJsonObject, QString error) {
+      token_, chatId, message,
+      [this, chatId, index](bool success, QJsonObject, QString error) {
         if (!running_)
           return;
         if (!success) {
-          fail(error);
+          emit errorOccurred("Ошибка отправки вопроса: " + error);
           return;
         }
-        currentQuestion_ = index;
+
+        sessions_[chatId].currentQuestion = index;
+        sessions_[chatId].isProcessing = false;
         emit statusChanged(
-            QStringLiteral("Ожидание ответа на вопрос %1").arg(index + 1));
-        beginPolling();
+            QStringLiteral("Пользователь %1 отвечает на вопрос %2")
+                .arg(chatId)
+                .arg(index + 1));
       });
 }
 
-void BotRunner::sendConclusion(qsizetype index) {
+// --- Заключение ---
+void BotRunner::sendConclusion(qint64 chatId, qsizetype index) {
   if (!running_)
     return;
   if (index >= scenario_.conclusions.size()) {
-    currentQuestion_ = -1;
+    sessions_[chatId].currentQuestion = -1;
+    sessions_[chatId].isProcessing = false;
     emit statusChanged(
-        QStringLiteral("Сценарий завершён. Бот ожидает команду «начать»."));
-    beginPolling();
+        QStringLiteral("Сценарий для чата %1 завершён.").arg(chatId));
     return;
   }
 
-  const QString text = scenario_.conclusions.at(index).trimmed();
+  QString text = scenario_.conclusions.at(index).trimmed();
+  // Добавляем результаты в последнее сообщение заключения
+  if (index + 1 == scenario_.conclusions.size()) {
+    if (!text.isEmpty())
+      text += QStringLiteral("\n\n");
+    text += QStringLiteral("Правильных ответов — %1 из %2")
+                .arg(sessions_[chatId].correctAnswersCount)
+                .arg(scenario_.questions.size());
+  }
+
   if (text.isEmpty()) {
-    sendConclusion(index + 1);
+    sendConclusion(chatId, index + 1);
     return;
   }
-  http_.sendMessage(token_, chatId_, {{"text", text}},
-                    [this, index](bool success, QJsonObject, QString error) {
-                      if (!running_)
-                        return;
-                      if (!success) {
-                        fail(error);
-                        return;
-                      }
-                      QTimer::singleShot(550, this, [this, index] {
-                        sendConclusion(index + 1);
-                      });
-                    });
-}
 
-void BotRunner::beginPolling() {
-  if (!running_)
-    return;
-  http_.getUpdates(
-      token_, hasMarker_, marker_,
-      [this](bool success, QJsonObject response, QString error) {
+  http_.sendMessage(
+      token_, chatId, {{"text", text}},
+      [this, chatId, index](bool success, QJsonObject, QString error) {
         if (!running_)
           return;
         if (!success) {
-          fail(error);
+          emit errorOccurred("Ошибка отправки заключения: " + error);
           return;
         }
+        QTimer::singleShot(550, this, [this, chatId, index] {
+          sendConclusion(chatId, index + 1);
+        });
+      });
+}
+
+// --- Опрос ---
+void BotRunner::beginPolling() {
+  if (!running_ || isPolling_)
+    return;
+  isPolling_ = true;
+
+  http_.getUpdates(
+      token_, hasMarker_, marker_,
+      [this](bool success, QJsonObject response, QString error) {
+        isPolling_ = false;
+        if (!running_)
+          return;
+
+        if (!success) {
+          qDebug() << "Переподключение (ожидание новых сообщений)... Ошибка:"
+                   << error;
+          QTimer::singleShot(500, this, [this]() { beginPolling(); });
+          return;
+        }
+
         if (response.value("marker").isDouble()) {
           marker_ = static_cast<qint64>(response.value("marker").toDouble());
           hasMarker_ = true;
         }
-        for (const QJsonValue &value : response.value("updates").toArray()) {
+
+        QJsonArray updates = response.value("updates").toArray();
+        if (!updates.isEmpty()) {
+          qDebug() << "Получено обновлений:" << updates.size();
+        }
+
+        for (const QJsonValue &value : updates) {
+          qDebug()
+              << "Update JSON:"
+              << QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact);
           processUpdate(value.toObject());
           if (!running_)
             return;
         }
+
         beginPolling();
       });
 }
 
 void BotRunner::processUpdate(const QJsonObject &update) {
-  const QString updateType = update.value("update_type").toString();
+  qint64 updateId = static_cast<qint64>(update.value("update_id").toDouble());
+  if (updateId > 0) {
+    if (updateId <= lastUpdateId_)
+      return;
+    lastUpdateId_ = updateId;
+  }
 
+  const QString updateType = update.value("update_type").toString();
+  qDebug() << "Получено обновление типа:" << updateType;
+
+  // ================== CALLBACK (нажатие кнопок) ==================
   if (updateType == QStringLiteral("message_callback")) {
-    const QJsonObject message = update.value("message").toObject();
-    const qint64 updateChatId = static_cast<qint64>(
-        message.value("recipient").toObject().value("chat_id").toDouble());
     const QJsonObject callback = update.value("callback").toObject();
+    const QString callbackId = callback.value("callback_id").toString();
     const QString payload = callback.value("payload").toString();
 
-    if (updateChatId != chatId_)
-      return;
+    const QJsonObject message = update.value("message").toObject();
+    const qint64 chatId = static_cast<qint64>(
+        message.value("recipient").toObject().value("chat_id").toDouble());
 
-    // --- Кнопка «Начать опрос» ---
+    qDebug() << "Callback: chatId=" << chatId << " payload=" << payload;
+
+    // 1. Обязательно отвечаем на callback, чтобы убрать "часики"
+    http_.answerCallback(token_, callbackId, QStringLiteral("✓"),
+                         [](bool ok, QJsonObject, QString err) {
+                           if (!ok)
+                             qDebug() << "answerCallback error:" << err;
+                         });
+
+    if (chatId <= 0)
+      return;
+    if (!sessions_.contains(chatId))
+      sessions_[chatId] = UserSession();
+    auto &session = sessions_[chatId];
+
+    // 2. Кнопка "Начать опрос" — СРАЗУ ПЕРЕХОДИМ К ВОПРОСАМ
     if (payload == QStringLiteral("start")) {
-      const QString callbackId = callback.value("callback_id").toString();
-      if (callbackId.isEmpty())
-        return;
-      http_.answerCallback(token_, callbackId,
-                           [this](bool success, QJsonObject, QString error) {
-                             if (!running_)
-                               return;
-                             if (!success) {
-                               fail(error);
-                               return;
-                             }
-                             sendQuestion(0);
-                           });
+      if (session.currentQuestion < 0 && !session.isProcessing) {
+        session.isProcessing = true;
+        session.correctAnswersCount = 0;
+        emit statusChanged(QStringLiteral("Начало опроса для %1").arg(chatId));
+        sendQuestion(chatId, 0);
+      }
       return;
     }
 
-    // --- Ответ на вопрос ---
-    const QStringList parts = payload.split(':');
-    if (parts.size() != 3 || parts.at(0) != scenario_.id ||
-        currentQuestion_ < 0)
-      return;
+    // 3. Кнопки с ответами (payload = "scenarioId:questionIndex:answerIndex")
+    if (payload.contains(':') && !session.isProcessing) {
+      const QStringList parts = payload.split(':');
+      if (parts.size() < 3)
+        return;
+      const int questionIndex = parts.at(1).toInt();
+      const int answerIndex = parts.at(2).toInt();
 
-    bool questionIndexValid = false;
-    bool answerIndexValid = false;
-    const qsizetype questionIndex = parts.at(1).toLongLong(&questionIndexValid);
-    const qsizetype answerIndex = parts.at(2).toLongLong(&answerIndexValid);
-    if (!questionIndexValid || !answerIndexValid ||
-        questionIndex != currentQuestion_ ||
-        questionIndex >= scenario_.questions.size() || answerIndex < 0 ||
-        answerIndex >= scenario_.questions.at(questionIndex).answers.size())
-      return;
+      if (questionIndex != session.currentQuestion)
+        return;
+      if (questionIndex < 0 || questionIndex >= scenario_.questions.size())
+        return;
 
-    const QString callbackId = callback.value("callback_id").toString();
-    if (callbackId.isEmpty())
-      return;
-    emit statusChanged(QStringLiteral("Ответ принят"));
-    http_.answerCallback(
-        token_, callbackId,
-        [this, questionIndex](bool success, QJsonObject, QString error) {
-          if (!running_)
-            return;
-          if (!success) {
-            fail(error);
-            return;
-          }
-          sendQuestion(questionIndex + 1);
-        });
+      const ScenarioQuestion &q = scenario_.questions.at(questionIndex);
+      if (q.correctAnswerIndex == answerIndex) {
+        session.correctAnswersCount++;
+      }
+
+      session.currentQuestion = -1;
+      session.isProcessing = true;
+      sendQuestion(chatId, questionIndex + 1);
+    }
     return;
   }
 
-  if (updateType == QStringLiteral("message_created") && currentQuestion_ < 0) {
+  // ================== НОВОЕ СООБЩЕНИЕ (/start) ==================
+  if (updateType == QStringLiteral("message_created")) {
     const QJsonObject message = update.value("message").toObject();
-    const qint64 updateChatId = static_cast<qint64>(
+    const qint64 chatId = static_cast<qint64>(
         message.value("recipient").toObject().value("chat_id").toDouble());
     const QString text = message.value("body")
                              .toObject()
@@ -262,15 +359,34 @@ void BotRunner::processUpdate(const QJsonObject &update) {
                              .toString()
                              .trimmed()
                              .toLower();
-    if (updateChatId == chatId_ && (text == QStringLiteral("начать") ||
-                                    text == QStringLiteral("/start"))) {
-      emit statusChanged(QStringLiteral("Новый запуск сценария"));
-      sendGreeting(0);
+
+    qDebug() << "Текстовое сообщение от" << chatId << ":" << text;
+
+    if (chatId > 0 && (text == QStringLiteral("начать") ||
+                       text == QStringLiteral("/start"))) {
+      if (!sessions_.contains(chatId))
+        sessions_[chatId] = UserSession();
+      auto &session = sessions_[chatId];
+
+      // Защита от повторного запуска, если опрос уже идёт
+      if (session.isProcessing || session.currentQuestion >= 0) {
+        qDebug() << "Сессия уже активна, /start проигнорирован";
+        return;
+      }
+
+      qDebug() << "Запуск сценария для чата" << chatId;
+      session.isProcessing = true;
+      session.correctAnswersCount = 0;
+      emit statusChanged(
+          QStringLiteral("Новый запуск сценария для %1").arg(chatId));
+
+      clearChat(chatId, [this, chatId]() {
+        if (!sessions_.contains(chatId))
+          return;
+        qDebug() << "Чат очищен, отправляем приветствие для" << chatId;
+        sessions_[chatId].isProcessing = false;
+        sendGreeting(chatId, 0);
+      });
     }
   }
-}
-
-void BotRunner::fail(const QString &error) {
-  emit errorOccurred(error);
-  stop();
 }

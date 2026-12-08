@@ -7,6 +7,8 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
+#include <QRadioButton>
+#include <QButtonGroup>
 
 ScenarioEditorWidget::ScenarioEditorWidget(const Scenario &scenario,
                                            SaveHandler onSave,
@@ -45,6 +47,7 @@ ScenarioEditorWidget::ScenarioEditorWidget(const Scenario &scenario,
   contentLayout->setSpacing(14);
   scrollArea->setWidget(content);
 
+  // --- Название ---
   auto *nameGroup = new QGroupBox(QStringLiteral("Название сценария"));
   auto *nameLayout = new QVBoxLayout(nameGroup);
   nameInput_ = new QLineEdit(scenario.name);
@@ -53,56 +56,42 @@ ScenarioEditorWidget::ScenarioEditorWidget(const Scenario &scenario,
   nameLayout->addWidget(nameInput_);
   contentLayout->addWidget(nameGroup);
 
+  // --- Приветствие (ровно 1) ---
   auto *greetingGroup =
-      new QGroupBox(QStringLiteral("Приветственные сообщения"));
+      new QGroupBox(QStringLiteral("Приветственное сообщение"));
   greetingsLayout_ = new QVBoxLayout(greetingGroup);
-  for (const QString &message : scenario.greetings)
-    addMessageField(greetingsLayout_, &greetings_, message);
-  if (greetings_.isEmpty())
-    addMessageField(greetingsLayout_, &greetings_, {});
-  auto *addGreeting = new QPushButton(QStringLiteral("+ Добавить приветствие"));
-  addGreeting->setObjectName("addContentButton");
-  addGreeting->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  addGreeting->setMinimumHeight(40);
-  QObject::connect(addGreeting, &QPushButton::clicked, this, [this] {
-    addMessageField(greetingsLayout_, &greetings_, {});
-  });
-  greetingsLayout_->addWidget(addGreeting);
+  addMessageField(greetingsLayout_, &greetings_, 
+                  scenario.greetings.isEmpty() ? "" : scenario.greetings.first());
   contentLayout->addWidget(greetingGroup);
 
+  // --- Вопросы ---
   auto *questionsGroup =
       new QGroupBox(QStringLiteral("Вопросы и варианты ответа"));
   questionsLayout_ = new QVBoxLayout(questionsGroup);
   for (const ScenarioQuestion &question : scenario.questions)
     addQuestionField(question);
+  contentLayout->addWidget(questionsGroup);
+
+  // Кнопка добавления вопроса
   auto *addQuestion = new QPushButton(QStringLiteral("+ Добавить вопрос"));
   addQuestion->setObjectName("addContentButton");
   addQuestion->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   addQuestion->setMinimumHeight(40);
   QObject::connect(addQuestion, &QPushButton::clicked, this,
                    [this] { addQuestionField(); });
-  questionsLayout_->addWidget(addQuestion);
-  contentLayout->addWidget(questionsGroup);
+  contentLayout->addWidget(addQuestion);
 
+  // --- Заключение (ровно 1) ---
   auto *conclusionGroup =
-      new QGroupBox(QStringLiteral("Заключительные сообщения"));
+      new QGroupBox(QStringLiteral("Заключительное сообщение"));
   conclusionsLayout_ = new QVBoxLayout(conclusionGroup);
-  for (const QString &message : scenario.conclusions)
-    addMessageField(conclusionsLayout_, &conclusions_, message);
-  if (conclusions_.isEmpty())
-    addMessageField(conclusionsLayout_, &conclusions_, {});
-  auto *addConclusion =
-      new QPushButton(QStringLiteral("+ Добавить заключительное сообщение"));
-  addConclusion->setObjectName("addContentButton");
-  addConclusion->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  addConclusion->setMinimumHeight(40);
-  QObject::connect(addConclusion, &QPushButton::clicked, this, [this] {
-    addMessageField(conclusionsLayout_, &conclusions_, {});
-  });
-  conclusionsLayout_->addWidget(addConclusion);
+  addMessageField(conclusionsLayout_, &conclusions_, 
+                  scenario.conclusions.isEmpty() ? "" : scenario.conclusions.first());
   contentLayout->addWidget(conclusionGroup);
+  
   contentLayout->addStretch();
 
+  // --- Кнопки сохранения ---
   auto *actions = new QHBoxLayout;
   actions->addStretch();
   auto *cancelButton = new QPushButton(QStringLiteral("Отмена"));
@@ -131,23 +120,9 @@ void ScenarioEditorWidget::addMessageField(QVBoxLayout *layout,
   rowLayout->setContentsMargins(0, 0, 0, 0);
   auto *input = new QLineEdit(text);
   input->setPlaceholderText(QStringLiteral("Текст сообщения для чат-бота"));
-  auto *removeButton = new QPushButton(QStringLiteral("Удалить"));
   rowLayout->addWidget(input, 1);
-  rowLayout->addWidget(removeButton);
   layout->addWidget(row);
   fields->append({row, input});
-
-  QObject::connect(
-      removeButton, &QPushButton::clicked, this, [layout, fields, row] {
-        for (qsizetype index = 0; index < fields->size(); ++index) {
-          if (fields->at(index).row == row) {
-            fields->removeAt(index);
-            break;
-          }
-        }
-        layout->removeWidget(row);
-        row->deleteLater();
-      });
 }
 
 void ScenarioEditorWidget::addQuestionField(const ScenarioQuestion &question) {
@@ -166,19 +141,34 @@ void ScenarioEditorWidget::addQuestionField(const ScenarioQuestion &question) {
 
   auto *answerLayout = new QVBoxLayout;
   groupLayout->addLayout(answerLayout);
-  QuestionField field{group, prompt, {}};
-  for (const QString &answer : question.answers)
-    addAnswerField(&field, answerLayout, answer);
-  if (field.answers.isEmpty())
-    addAnswerField(&field, answerLayout, {});
+  
+  QuestionField field;
+  field.group = group;
+  field.prompt = prompt;
+  field.radioGroup = new QButtonGroup(group);
+  
+  // Определяем правильный индекс (если -1, делаем первый правильным)
+  int correctIdx = question.correctAnswerIndex;
+  if (correctIdx < 0 && !question.answers.isEmpty()) {
+      correctIdx = 0;
+  }
+  
+  // Загружаем существующие ответы
+  for (int i = 0; i < question.answers.size(); ++i) {
+    addAnswerField(&field, answerLayout, question.answers[i], i == correctIdx);
+  }
+  
+  // Если ответов не было, создаем один пустой и делаем его правильным по умолчанию
+  if (field.answers.isEmpty()) {
+    addAnswerField(&field, answerLayout, "", true);
+  }
 
-  auto *addAnswer =
-      new QPushButton(QStringLiteral("+ Добавить вариант ответа"));
+  auto *addAnswer = new QPushButton(QStringLiteral("+ Добавить вариант ответа"));
   QObject::connect(addAnswer, &QPushButton::clicked, this,
                    [this, group, answerLayout] {
                      for (QuestionField &current : questions_) {
                        if (current.group == group) {
-                         addAnswerField(&current, answerLayout, {});
+                         addAnswerField(&current, answerLayout, "", false);
                          break;
                        }
                      }
@@ -201,24 +191,40 @@ void ScenarioEditorWidget::addQuestionField(const ScenarioQuestion &question) {
 
 void ScenarioEditorWidget::addAnswerField(QuestionField *question,
                                           QVBoxLayout *layout,
-                                          const QString &text) {
+                                          const QString &text, bool isCorrect) {
   auto *row = new QWidget;
   auto *rowLayout = new QHBoxLayout(row);
   rowLayout->setContentsMargins(18, 0, 0, 0);
+  
+  // Радиокнопка для выбора правильного ответа
+  auto *radio = new QRadioButton;
+  question->radioGroup->addButton(radio);
+  radio->setChecked(isCorrect);
+
   auto *input = new QLineEdit(text);
   input->setObjectName("answerOption");
   input->setPlaceholderText(QStringLiteral("Вариант ответа"));
   auto *removeButton = new QPushButton(QStringLiteral("Удалить"));
+  
+  rowLayout->addWidget(radio);
   rowLayout->addWidget(input, 1);
   rowLayout->addWidget(removeButton);
   layout->addWidget(row);
-  question->answers.append(input);
+  
+  // Сохраняем пару (поле ввода + радиокнопка)
+  question->answers.append({input, radio});
 
   QObject::connect(removeButton, &QPushButton::clicked, this,
-                   [this, questionGroup = question->group, layout, row, input] {
+                   [this, questionGroup = question->group, layout, row, radio] {
                      for (QuestionField &current : questions_) {
                        if (current.group == questionGroup) {
-                         current.answers.removeOne(input);
+                         // Находим и удаляем пару по радиокнопке
+                         for (int i = 0; i < current.answers.size(); ++i) {
+                             if (current.answers[i].radio == radio) {
+                                 current.answers.removeAt(i);
+                                 break;
+                             }
+                         }
                          break;
                        }
                      }
@@ -230,23 +236,44 @@ void ScenarioEditorWidget::addAnswerField(QuestionField *question,
 Scenario ScenarioEditorWidget::collectScenario() const {
   Scenario scenario;
   scenario.name = nameInput_->text().trimmed();
-  for (const MessageField &field : greetings_) {
-    if (!field.input->text().trimmed().isEmpty())
-      scenario.greetings.append(field.input->text().trimmed());
+  
+  // Приветствие
+  if (!greetings_.isEmpty() && !greetings_.first().input->text().trimmed().isEmpty()) {
+    scenario.greetings.append(greetings_.first().input->text().trimmed());
   }
+  
+  // Вопросы
   for (const QuestionField &field : questions_) {
     ScenarioQuestion question;
     question.prompt = field.prompt->text().trimmed();
-    for (QLineEdit *answer : field.answers) {
-      if (!answer->text().trimmed().isEmpty())
-        question.answers.append(answer->text().trimmed());
+    
+    int correctIndex = -1;
+    // Собираем только непустые ответы и сразу вычисляем правильный индекс
+    for (int i = 0; i < field.answers.size(); ++i) {
+      const QString text = field.answers[i].input->text().trimmed();
+      if (!text.isEmpty()) {
+        if (field.answers[i].radio->isChecked()) {
+            correctIndex = question.answers.size(); // Индекс в новом массиве непустых ответов
+        }
+        question.answers.append(text);
+      }
     }
+    
+    // Если правильный ответ не выбран, делаем первый правильным
+    if (correctIndex == -1 && !question.answers.isEmpty()) {
+        correctIndex = 0;
+    }
+    
+    question.correctAnswerIndex = correctIndex;
+    
     if (!question.prompt.isEmpty() || !question.answers.isEmpty())
       scenario.questions.append(question);
   }
-  for (const MessageField &field : conclusions_) {
-    if (!field.input->text().trimmed().isEmpty())
-      scenario.conclusions.append(field.input->text().trimmed());
+
+  // Заключение
+  if (!conclusions_.isEmpty() && !conclusions_.first().input->text().trimmed().isEmpty()) {
+    scenario.conclusions.append(conclusions_.first().input->text().trimmed());
   }
+  
   return scenario;
 }

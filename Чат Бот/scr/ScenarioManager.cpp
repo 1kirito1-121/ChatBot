@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSet>
 #include <QUuid>
 
 namespace {
@@ -20,8 +21,11 @@ QJsonObject scenarioToJson(const Scenario &scenario) {
     QJsonArray answers;
     for (const QString &answer : question.answers)
       answers.append(answer);
+    // ВАЖНО: только ОДИН append на вопрос (раньше был дубль)
     questions.append(
-        QJsonObject{{"prompt", question.prompt}, {"answers", answers}});
+        QJsonObject{{"prompt", question.prompt},
+                    {"answers", answers},
+                    {"correctAnswerIndex", question.correctAnswerIndex}});
   }
 
   QJsonArray conclusions;
@@ -42,12 +46,20 @@ Scenario scenarioFromJson(const QJsonObject &object) {
   for (const QJsonValue &value : object.value("greetings").toArray())
     scenario.greetings.append(value.toString());
 
+  QSet<QString> seen;
   for (const QJsonValue &value : object.value("questions").toArray()) {
     const QJsonObject questionObject = value.toObject();
+    // Дедупликация на случай уже повреждённых файлов
+    const QString key = questionObject.value("prompt").toString() + "|" +
+        QString::fromUtf8(QJsonDocument(questionObject.value("answers").toArray()).toJson(QJsonDocument::Compact));
+    if (seen.contains(key)) continue;
+    seen.insert(key);
+
     ScenarioQuestion question;
     question.prompt = questionObject.value("prompt").toString();
     for (const QJsonValue &answer : questionObject.value("answers").toArray())
       question.answers.append(answer.toString());
+    question.correctAnswerIndex = questionObject.value("correctAnswerIndex").toInt(-1);
     scenario.questions.append(question);
   }
 

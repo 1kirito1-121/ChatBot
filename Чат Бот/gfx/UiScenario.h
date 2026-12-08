@@ -5,6 +5,8 @@
 #include <QLineEdit>
 #include <QVector>
 #include <QWidget>
+#include <QRadioButton>
+#include <QButtonGroup>
 
 #include <functional>
 
@@ -24,17 +26,24 @@ private:
     QLineEdit *input = nullptr;
   };
 
+  // НОВАЯ СТРУКТУРА для хранения пары
+  struct AnswerField {
+    QLineEdit *input = nullptr;
+    QRadioButton *radio = nullptr;
+  };
+
   struct QuestionField {
     QWidget *group = nullptr;
     QLineEdit *prompt = nullptr;
-    QVector<QLineEdit *> answers;
+    QVector<AnswerField> answers; // <--- Изменено
+    QButtonGroup *radioGroup = nullptr;    
   };
 
   void addMessageField(QVBoxLayout *layout, QVector<MessageField> *fields,
                        const QString &text);
   void addQuestionField(const ScenarioQuestion &question = {});
   void addAnswerField(QuestionField *question, QVBoxLayout *layout,
-                      const QString &text);
+                      const QString &text, bool isCorrect); 
   Scenario collectScenario() const;
 
   QLineEdit *nameInput_ = nullptr;
