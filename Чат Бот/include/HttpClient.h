@@ -26,6 +26,8 @@ public:
                       ReplyHandler handler);
   void cancelPendingRequests();
 
+void deleteMessage(const QString &token, qint64 chatId, const QString &messageId,
+                   ReplyHandler handler);
 private:
   void sendRequest(const QString &method, const QUrl &url,
                    const QByteArray &body, const QString &token,

@@ -15,14 +15,12 @@ const QUrl apiBaseUrl(QStringLiteral("https://platform-api2.max.ru"));
 HttpClient::HttpClient(QObject *parent)
     : QObject(parent), network_(new QNetworkAccessManager(this)) {
   QSslConfiguration sslConfig = QSslConfiguration::defaultConfiguration();
-  sslConfig.addCaCertificates(
-      QSslCertificate::fromPath(QStringLiteral(":/certs/certs/russian_trusted_root_ca.pem")));
-  sslConfig.addCaCertificates(
-      QSslCertificate::fromPath(QStringLiteral(":/certs/certs/russian_trusted_sub_ca.pem")));
+  sslConfig.addCaCertificates(QSslCertificate::fromPath(
+      QStringLiteral(":/certs/certs/russian_trusted_root_ca.pem")));
+  sslConfig.addCaCertificates(QSslCertificate::fromPath(
+      QStringLiteral(":/certs/certs/russian_trusted_sub_ca.pem")));
   QSslConfiguration::setDefaultConfiguration(sslConfig);
 }
-
-
 
 void HttpClient::sendMessage(const QString &token, qint64 chatId,
                              const QJsonObject &message, ReplyHandler handler) {
@@ -68,6 +66,57 @@ void HttpClient::cancelPendingRequests() {
   const auto replies = network_->findChildren<QNetworkReply *>();
   for (QNetworkReply *reply : replies)
     reply->abort();
+}
+
+void HttpClient::deleteMessage(const QString &token, qint64 chatId,
+                               const QString &messageId, ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/messages"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("chat_id"), QString::number(chatId));
+  query.addQueryItem(QStringLiteral("message_id"), messageId);
+  url.setQuery(query);
+
+  QNetworkRequest request(url);
+  request.setRawHeader("Authorization", token.toUtf8());
+  request.setHeader(QNetworkRequest::ContentTypeHeader,
+                    QStringLiteral("application/json"));
+  request.setTransferTimeout(100000);
+
+  QNetworkReply *reply = network_->deleteResource(request);
+  QObject::connect(
+      reply, &QNetworkReply::finished, this,
+      [reply, handler = std::move(handler)]() mutable {
+        const QByteArray responseBody = reply->readAll();
+        const int statusCode =
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError networkError = reply->error();
+        const QString networkErrorText = reply->errorString();
+        reply->deleteLater();
+
+        QJsonParseError parseError;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(responseBody, &parseError);
+        const QJsonObject response = document.object();
+        const bool apiRejected =
+            response.contains(QStringLiteral("success")) &&
+            !response.value(QStringLiteral("success")).toBool();
+        const bool success = networkError == QNetworkReply::NoError &&
+                             statusCode >= 200 && statusCode < 300 &&
+                             !apiRejected;
+
+        QString error;
+        if (!success) {
+          error = response.value(QStringLiteral("message")).toString();
+          if (error.isEmpty())
+            error = response.value(QStringLiteral("code")).toString();
+          if (error.isEmpty() && networkError != QNetworkReply::NoError)
+            error = networkErrorText;
+          if (error.isEmpty())
+            error = QStringLiteral("MAX API вернул HTTP %1").arg(statusCode);
+        }
+        handler(success, response, error);
+      });
 }
 
 void HttpClient::sendRequest(const QString &method, const QUrl &url,
@@ -121,4 +170,6 @@ void HttpClient::sendRequest(const QString &method, const QUrl &url,
         }
         handler(success, response, error);
       });
+
+  
 }

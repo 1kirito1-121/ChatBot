@@ -37,4 +37,5 @@ private:
   bool hasMarker_ = false;
   qint64 marker_ = 0;
   qsizetype currentQuestion_ = -1;
+  QVector<QString> sentMessageIds_;
 };

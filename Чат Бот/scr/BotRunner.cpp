@@ -22,6 +22,9 @@ bool BotRunner::start(const QString &token, qint64 chatId,
   running_ = true;
   hasMarker_ = false;
   currentQuestion_ = -1;
+  
+  sentMessageIds_.clear();
+
   emit statusChanged(QStringLiteral("Отправка приветствия…"));
   sendGreeting(0);
   return true;
@@ -42,7 +45,11 @@ void BotRunner::sendGreeting(qsizetype index) {
   if (!running_)
     return;
   if (index >= scenario_.greetings.size()) {
-    sendQuestion(0);
+    // Больше НЕ переходим к вопросу автоматически:
+    // ждём нажатия кнопки «Начать опрос».
+    emit statusChanged(
+        QStringLiteral("Ожидание нажатия кнопки «Начать опрос»"));
+    beginPolling();
     return;
   }
 
@@ -51,7 +58,22 @@ void BotRunner::sendGreeting(qsizetype index) {
     sendGreeting(index + 1);
     return;
   }
-  http_.sendMessage(token_, chatId_, {{"text", text}},
+
+  QJsonObject message{{"text", text}};
+
+  if (index + 1 == scenario_.greetings.size()) {
+    QJsonObject startButton{{"type", "callback"},
+                            {"text", QStringLiteral("Начать опрос")},
+                            {"payload", QStringLiteral("start")}};
+    QJsonArray rows;
+    rows.append(QJsonArray{startButton});
+    message.insert(
+        "attachments",
+        QJsonArray{QJsonObject{{"type", "inline_keyboard"},
+                               {"payload", QJsonObject{{"buttons", rows}}}}});
+  }
+
+  http_.sendMessage(token_, chatId_, message,
                     [this, index](bool success, QJsonObject, QString error) {
                       if (!running_)
                         return;
@@ -167,14 +189,39 @@ void BotRunner::beginPolling() {
 
 void BotRunner::processUpdate(const QJsonObject &update) {
   const QString updateType = update.value("update_type").toString();
+
   if (updateType == QStringLiteral("message_callback")) {
     const QJsonObject message = update.value("message").toObject();
     const qint64 updateChatId = static_cast<qint64>(
         message.value("recipient").toObject().value("chat_id").toDouble());
     const QJsonObject callback = update.value("callback").toObject();
-    const QStringList parts = callback.value("payload").toString().split(':');
-    if (updateChatId != chatId_ || parts.size() != 3 ||
-        parts.at(0) != scenario_.id || currentQuestion_ < 0)
+    const QString payload = callback.value("payload").toString();
+
+    if (updateChatId != chatId_)
+      return;
+
+    // --- Кнопка «Начать опрос» ---
+    if (payload == QStringLiteral("start")) {
+      const QString callbackId = callback.value("callback_id").toString();
+      if (callbackId.isEmpty())
+        return;
+      http_.answerCallback(token_, callbackId,
+                           [this](bool success, QJsonObject, QString error) {
+                             if (!running_)
+                               return;
+                             if (!success) {
+                               fail(error);
+                               return;
+                             }
+                             sendQuestion(0);
+                           });
+      return;
+    }
+
+    // --- Ответ на вопрос ---
+    const QStringList parts = payload.split(':');
+    if (parts.size() != 3 || parts.at(0) != scenario_.id ||
+        currentQuestion_ < 0)
       return;
 
     bool questionIndexValid = false;
