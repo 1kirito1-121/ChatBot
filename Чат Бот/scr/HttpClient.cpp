@@ -211,3 +211,45 @@ void HttpClient::sendRequest(const QString &method, const QUrl &url,
         handler(success, response, error);
       });
 }
+
+void HttpClient::setBotCommands(const QString &token, const QJsonArray &commands, ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/me/commands"));
+  
+  QJsonObject payload;
+  payload.insert("commands", commands);
+  
+  // Используем PATCH (в Qt нет прямого метода, поэтому шлём через sendRequest)
+  QNetworkRequest request(url);
+  request.setRawHeader("Authorization", token.toUtf8());
+  request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+  request.setTransferTimeout(10000);
+  request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+  
+  // Qt не имеет network_->patch(), поэтому делаем вручную
+  QNetworkReply *reply = network_->sendCustomRequest(
+      request, "PATCH", QJsonDocument(payload).toJson(QJsonDocument::Compact));
+      
+  QObject::connect(reply, &QNetworkReply::finished, this,
+      [reply, handler = std::move(handler)]() mutable {
+        const QByteArray responseBody = reply->readAll();
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError networkError = reply->error();
+        const QString networkErrorText = reply->errorString();
+        reply->deleteLater();
+
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(responseBody, &parseError);
+        const QJsonObject response = document.object();
+        const bool success = networkError == QNetworkReply::NoError &&
+                             statusCode >= 200 && statusCode < 300;
+
+        QString error;
+        if (!success) {
+          error = response.value("message").toString();
+          if (error.isEmpty()) error = networkErrorText;
+          if (error.isEmpty()) error = QStringLiteral("HTTP %1").arg(statusCode);
+        }
+        handler(success, response, error);
+      });
+}

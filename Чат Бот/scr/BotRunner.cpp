@@ -26,6 +26,26 @@ bool BotRunner::start(const QString &token, const Scenario &scenario,
   lastUpdateId_ = -1;
   marker_ = 0;
   sessions_.clear();
+  // === РЕГИСТРАЦИЯ КОМАНД ===
+
+  QJsonArray commands;
+
+  QJsonObject startCmd;
+  startCmd.insert("name", "start");
+  startCmd.insert("description", "Запустить опрос заново");
+  commands.append(startCmd);
+
+  QJsonObject helpCmd;
+  helpCmd.insert("name", "help");
+  helpCmd.insert("description", "Показать справку");
+  commands.append(helpCmd);
+
+  http_.setBotCommands(token_, commands, [](bool ok, QJsonObject, QString err) {
+    if (!ok)
+      qDebug() << "Не удалось зарегистрировать команды:" << err;
+    else
+      qDebug() << "Команды успешно зарегистрированы в MAX";
+  });
 
   emit statusChanged(QStringLiteral("Бот запущен. Ожидание пользователей..."));
   beginPolling();
@@ -112,13 +132,22 @@ void BotRunner::sendGreeting(qint64 chatId, qsizetype index) {
   }
 
   QJsonObject message{{"text", text}};
-  // Если это последнее приветствие, добавляем кнопку "Начать опрос"
+  // В sendGreeting, там где добавляется кнопка "Начать опрос":
   if (index + 1 == scenario_.greetings.size()) {
-    QJsonObject startButton{{"type", "callback"},
-                            {"text", QStringLiteral("Начать опрос")},
-                            {"payload", QStringLiteral("start")}};
     QJsonArray rows;
+
+    // Кнопка 1: Начать опрос
+    QJsonObject startButton{{"type", "callback"},
+                            {"text", QStringLiteral("▶ Начать опрос")},
+                            {"payload", QStringLiteral("start")}};
     rows.append(QJsonArray{startButton});
+
+    // Кнопка 2: Помощь (если хочешь)
+    QJsonObject helpButton{{"type", "callback"},
+                           {"text", QStringLiteral("❓ Помощь")},
+                           {"payload", QStringLiteral("help")}};
+    rows.append(QJsonArray{helpButton});
+
     message.insert(
         "attachments",
         QJsonArray{QJsonObject{{"type", "inline_keyboard"},
@@ -323,7 +352,18 @@ void BotRunner::processUpdate(const QJsonObject &update) {
       return;
     }
 
-    // 3. Кнопки с ответами (payload = "scenarioId:questionIndex:answerIndex")
+    // 3. Кнопка "Помощь"
+    if (payload == QStringLiteral("help")) {
+      QJsonObject helpMsg;
+      helpMsg.insert("text",
+                     QStringLiteral("Этот бот проводит опрос. Нажмите «Начать "
+                                    "опрос», чтобы приступить."));
+      http_.sendMessage(token_, chatId, helpMsg,
+                        [](bool, QJsonObject, QString) {});
+      return;
+    }
+
+    // 4. Кнопки с ответами (payload = "scenarioId:questionIndex:answerIndex")
     if (payload.contains(':') && !session.isProcessing) {
       const QStringList parts = payload.split(':');
       if (parts.size() < 3)
@@ -368,7 +408,6 @@ void BotRunner::processUpdate(const QJsonObject &update) {
         sessions_[chatId] = UserSession();
       auto &session = sessions_[chatId];
 
-      // Защита от повторного запуска, если опрос уже идёт
       if (session.isProcessing || session.currentQuestion >= 0) {
         qDebug() << "Сессия уже активна, /start проигнорирован";
         return;
