@@ -3,6 +3,7 @@
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonDocument>  
 #include <QTimer>
 #include <memory>
 
