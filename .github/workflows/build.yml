@@ -22,10 +22,25 @@ jobs:
       - name: Build Windows Package
         shell: pwsh
         run: |
+          # 1. Разрешаем выполнение скриптов в текущей сессии
+          Set-ExecutionPolicy -ExecutionPolicy Unrestricted -Scope Process -Force
+          
+          # 2. Ищем windeployqt
           $windeploy = (Get-Command windeployqt.exe).Source
           $qtRoot = Split-Path (Split-Path $windeploy -Parent) -Parent
           Write-Host "Found QtRoot: $qtRoot"
-          .\build_windows.ps1 -QtRoot $qtRoot
+          
+          # 3. Проверяем, существует ли скрипт в текущей папке
+          if (Test-Path ".\build_windows.ps1") {
+              Write-Host "Скрипт найден, запускаем..."
+              # Вызываем через & (оператор вызова)
+              & ".\build_windows.ps1" -QtRoot $qtRoot
+          } else {
+              Write-Error "ОШИБКА: Файл build_windows.ps1 не найден в корне репозитория!"
+              # Выводим список файлов, чтобы понять, где мы находимся
+              Get-ChildItem -Path . -Name
+              exit 1
+          }
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
