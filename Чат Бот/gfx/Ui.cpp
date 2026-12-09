@@ -4,19 +4,19 @@
 
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSettings>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QVBoxLayout>
-#include <QSettings>
-#include <QJsonArray>
-#include <QJsonObject>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), scenarioManager_(QStandardPaths::writableLocation(
@@ -63,15 +63,32 @@ MainWindow::MainWindow(QWidget *parent)
   changeTokenButton_->setToolTip(QStringLiteral("Изменить токен бота"));
   changeTokenButton_->setFixedSize(32, 32);
 
+  // --- ПОЛЕ ДЛЯ ID ЧАТА АДМИНИСТРАТОРА ---
+  adminChatIdInput_ = new QLineEdit;
+  adminChatIdInput_->setPlaceholderText(QStringLiteral("ID чата для отчетов"));
+  adminChatIdInput_->setToolTip(
+      QStringLiteral("Сюда будут приходить результаты прохождения опроса. "
+                     "Оставьте пустым, если не нужно."));
+  adminChatIdInput_->setAlignment(Qt::AlignCenter);
+  adminChatIdInput_->setMaximumWidth(200);
+
+  QSettings settings;
+  adminChatIdInput_->setText(settings.value("admin_chat_id").toString());
+  // ---------------------------------------
+
   auto *launchColumn = new QVBoxLayout;
   launchColumn->setSpacing(6);
   launchColumn->setAlignment(Qt::AlignCenter);
   launchColumn->addWidget(launchButton_, 0, Qt::AlignCenter);
-  
+
   auto *launchCaption = new QLabel(QStringLiteral("Запустить бота"));
   launchCaption->setAlignment(Qt::AlignCenter);
   launchCaption->setStyleSheet("color: #545d58; font-weight: 600;");
   launchColumn->addWidget(launchCaption);
+
+  // Добавляем поле для ID админа в колонку
+  launchColumn->addWidget(adminChatIdInput_);
+
   launchColumn->addWidget(changeTokenButton_, 0, Qt::AlignCenter);
 
   auto *launchRow = new QHBoxLayout;
@@ -82,6 +99,9 @@ MainWindow::MainWindow(QWidget *parent)
   pageLayout->addLayout(launchRow);
   pageLayout->addSpacing(6);
 
+  // ==========================================
+  // ВОТ ТУТ БЫЛ ПРОПУЩЕН БЛОК СО СПИСКОМ И КНОПКАМИ
+  // ==========================================
   scenarioList_ = new QListWidget;
   scenarioList_->setSpacing(5);
   pageLayout->addWidget(scenarioList_, 1);
@@ -99,6 +119,7 @@ MainWindow::MainWindow(QWidget *parent)
   actions->insertStretch(0);
   actions->addStretch();
   pageLayout->addLayout(actions);
+  // ==========================================
 
   pages_->addWidget(listPage);
   setCentralWidget(pages_);
@@ -106,7 +127,8 @@ MainWindow::MainWindow(QWidget *parent)
   QObject::connect(addButton, &QPushButton::clicked, this,
                    [this] { showEditor(); });
 
-  QObject::connect(changeTokenButton_, &QPushButton::clicked, this, &MainWindow::changeToken);
+  QObject::connect(changeTokenButton_, &QPushButton::clicked, this,
+                   &MainWindow::changeToken);
 
   QObject::connect(launchButton_, &QPushButton::clicked, this, [this] {
     if (botRunner_ && botRunner_->isRunning()) {
@@ -128,27 +150,46 @@ MainWindow::MainWindow(QWidget *parent)
       token = QInputDialog::getText(
           this, QStringLiteral("Подключение к MAX"),
           QStringLiteral("Введите токен бота (он сохранится):"),
-          QLineEdit::Password, qEnvironmentVariable("MAX_BOT_TOKEN"), &accepted);
-      
+          QLineEdit::Password, qEnvironmentVariable("MAX_BOT_TOKEN"),
+          &accepted);
+
       if (!accepted || token.trimmed().isEmpty())
         return;
-        
+
       settings.setValue("bot_token", token.trimmed()); // Сохраняем!
     }
 
-    // 2. Сразу запускаем бота (он сам будет слушать всех)
+    // 2. Получаем ID чата администратора
+    qint64 adminChatId = 0;
+    QString adminChatStr = adminChatIdInput_->text().trimmed();
+    if (!adminChatStr.isEmpty()) {
+      bool ok;
+      adminChatId = adminChatStr.toLongLong(&ok);
+      if (!ok || adminChatId <= 0) {
+        QMessageBox::warning(
+            this, "Ошибка",
+            "ID чата для отчетов должен быть положительным числом.");
+        return;
+      }
+      settings.setValue("admin_chat_id", adminChatStr); // Сохраняем ID
+    } else {
+      settings.remove("admin_chat_id");
+    }
+
+    // 3. Запускаем бота
     statusBar()->showMessage(QStringLiteral("Запуск бота..."));
-    
+
     botRunner_ = new BotRunner(this);
     BotRunner *runner = botRunner_;
-    
+
     QObject::connect(
         runner, &BotRunner::statusChanged, this,
         [this](const QString &status) { statusBar()->showMessage(status); });
     QObject::connect(runner, &BotRunner::errorOccurred, this,
                      [this](const QString &errorMessage) {
-                       // Вместо QMessageBox (который блокирует работу) просто пишем в статус-бар
-                       statusBar()->showMessage(QStringLiteral("Ошибка: %1").arg(errorMessage), 5000);
+                       statusBar()->showMessage(
+                           QStringLiteral("Ошибка: %1").arg(errorMessage),
+                           5000);
                      });
     QObject::connect(runner, &BotRunner::stopped, this, [this, runner] {
       if (botRunner_ != runner)
@@ -160,16 +201,17 @@ MainWindow::MainWindow(QWidget *parent)
       launchButton_->setEnabled(scenarioList_->currentRow() >= 0);
       runner->deleteLater();
     });
-    
+
     QString startError;
-    // ВОТ ЗДЕСЬ ТОТ САМЫЙ ВЫЗОВ
-    if (!runner->start(token.trimmed(), scenarios_.at(row), &startError)) {
+    // ВОТ ЗДЕСЬ ПЕРЕДАЕМ adminChatId В START
+    if (!runner->start(token.trimmed(), adminChatId, scenarios_.at(row),
+                       &startError)) {
       QMessageBox::warning(this, QStringLiteral("Ошибка запуска"), startError);
       botRunner_ = nullptr;
       runner->deleteLater();
       return;
     }
-    
+
     launchButton_->setText(QStringLiteral("■"));
     launchButton_->setAccessibleName(QStringLiteral("Остановить бота"));
     launchButton_->setToolTip(QStringLiteral("Остановить бота"));
@@ -215,8 +257,10 @@ MainWindow::MainWindow(QWidget *parent)
 void MainWindow::changeToken() {
   QSettings settings;
   settings.remove("bot_token");
-  QMessageBox::information(this, QStringLiteral("Смена токена"), 
-      QStringLiteral("Токен удален. При следующем запуске вам будет предложено ввести новый."));
+  QMessageBox::information(
+      this, QStringLiteral("Смена токена"),
+      QStringLiteral("Токен удален. При следующем запуске вам будет предложено "
+                     "ввести новый."));
 }
 
 void MainWindow::refreshScenarioList() {

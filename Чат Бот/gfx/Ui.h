@@ -23,6 +23,7 @@ private:
   void changeToken();
 
   QListWidget *scenarioList_ = nullptr;
+    QLineEdit *adminChatIdInput_ = nullptr;
   QPushButton *launchButton_ = nullptr;
   QPushButton *changeTokenButton_ = nullptr;
   QStackedWidget *pages_ = nullptr;

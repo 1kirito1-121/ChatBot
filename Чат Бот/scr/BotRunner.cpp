@@ -8,8 +8,8 @@
 
 BotRunner::BotRunner(QObject *parent) : QObject(parent), http_(this) {}
 
-bool BotRunner::start(const QString &token, const Scenario &scenario,
-                      QString *error) {
+bool BotRunner::start(const QString &token, qint64 adminChatId,
+                      const Scenario &scenario, QString *error) {
   if (token.trimmed().isEmpty()) {
     if (error)
       *error = QStringLiteral("Нужен токен MAX");
@@ -19,6 +19,7 @@ bool BotRunner::start(const QString &token, const Scenario &scenario,
     stop();
 
   token_ = token.trimmed();
+  adminChatId_ = adminChatId;
   scenario_ = scenario;
   running_ = true;
   hasMarker_ = false;
@@ -39,6 +40,11 @@ bool BotRunner::start(const QString &token, const Scenario &scenario,
   helpCmd.insert("name", "help");
   helpCmd.insert("description", "Показать справку");
   commands.append(helpCmd);
+
+  QJsonObject myIdCmd;
+  myIdCmd.insert("name", "myid");
+  myIdCmd.insert("description", "Узнать ваш ID чата для настроек");
+  commands.append(myIdCmd);
 
   http_.setBotCommands(token_, commands, [](bool ok, QJsonObject, QString err) {
     if (!ok)
@@ -227,6 +233,29 @@ void BotRunner::sendConclusion(qint64 chatId, qsizetype index) {
   if (index >= scenario_.conclusions.size()) {
     sessions_[chatId].currentQuestion = -1;
     sessions_[chatId].isProcessing = false;
+
+    if (adminChatId_ > 0) {
+      const QString userName = sessions_[chatId].userName.isEmpty()
+                                   ? QStringLiteral("Неизвестный")
+                                   : sessions_[chatId].userName;
+      const int correct = sessions_[chatId].correctAnswersCount;
+      const int total = scenario_.questions.size();
+
+      QString report = QStringLiteral("📊 **Новый результат опроса**\n\n"
+                                      "👤 Пользователь: %1\n"
+                                      "✅ Правильных ответов: %2 из %3")
+                           .arg(userName)
+                           .arg(correct)
+                           .arg(total);
+
+      http_.sendMessage(token_, adminChatId_, {{"text", report}},
+                        [](bool success, QJsonObject, QString err) {
+                          if (!success)
+                            qDebug()
+                                << "Не удалось отправить отчет админу:" << err;
+                        });
+    }
+
     emit statusChanged(
         QStringLiteral("Сценарий для чата %1 завершён.").arg(chatId));
     return;
@@ -308,8 +337,7 @@ void BotRunner::beginPolling() {
 void BotRunner::processUpdate(const QJsonObject &update) {
   qint64 updateId = static_cast<qint64>(update.value("update_id").toDouble());
   if (updateId > 0) {
-    if (updateId <= lastUpdateId_)
-      return;
+    if (updateId <= lastUpdateId_) return;
     lastUpdateId_ = updateId;
   }
 
@@ -326,20 +354,33 @@ void BotRunner::processUpdate(const QJsonObject &update) {
     const qint64 chatId = static_cast<qint64>(
         message.value("recipient").toObject().value("chat_id").toDouble());
 
-    qDebug() << "Callback: chatId=" << chatId << " payload=" << payload;
+    // --- НАДЕЖНОЕ ИЗВЛЕЧЕНИЕ ИМЕНИ ---
+    // В MAX имя может быть в callback.user или в message.sender
+    QJsonObject userObj = callback.value("user").toObject();
+    if (userObj.isEmpty()) {
+        userObj = message.value("sender").toObject();
+    }
+    
+    QString userName = userObj.value("name").toString();
+    if (userName.isEmpty()) {
+        userName = userObj.value("first_name").toString();
+    }
+    if (userName.isEmpty()) {
+        userName = QStringLiteral("Неизвестный");
+    }
+
+    qDebug() << "Callback: chatId=" << chatId << " payload=" << payload << " user=" << userName;
 
     // 1. Обязательно отвечаем на callback, чтобы убрать "часики"
     http_.answerCallback(token_, callbackId, QStringLiteral("✓"),
-                         [](bool ok, QJsonObject, QString err) {
-                           if (!ok)
-                             qDebug() << "answerCallback error:" << err;
-                         });
+        [](bool ok, QJsonObject, QString err) {
+          if (!ok) qDebug() << "answerCallback error:" << err;
+        });
 
-    if (chatId <= 0)
-      return;
-    if (!sessions_.contains(chatId))
-      sessions_[chatId] = UserSession();
+    if (chatId <= 0) return;
+    if (!sessions_.contains(chatId)) sessions_[chatId] = UserSession();
     auto &session = sessions_[chatId];
+    session.userName = userName; // СОХРАНЯЕМ ИМЯ В СЕССИЮ
 
     // 2. Кнопка "Начать опрос" — СРАЗУ ПЕРЕХОДИМ К ВОПРОСАМ
     if (payload == QStringLiteral("start")) {
@@ -355,26 +396,20 @@ void BotRunner::processUpdate(const QJsonObject &update) {
     // 3. Кнопка "Помощь"
     if (payload == QStringLiteral("help")) {
       QJsonObject helpMsg;
-      helpMsg.insert("text",
-                     QStringLiteral("Этот бот проводит опрос. Нажмите «Начать "
-                                    "опрос», чтобы приступить."));
-      http_.sendMessage(token_, chatId, helpMsg,
-                        [](bool, QJsonObject, QString) {});
+      helpMsg.insert("text", QStringLiteral("Этот бот проводит опрос. Нажмите «Начать опрос», чтобы приступить."));
+      http_.sendMessage(token_, chatId, helpMsg, [](bool, QJsonObject, QString){});
       return;
     }
 
     // 4. Кнопки с ответами (payload = "scenarioId:questionIndex:answerIndex")
     if (payload.contains(':') && !session.isProcessing) {
       const QStringList parts = payload.split(':');
-      if (parts.size() < 3)
-        return;
+      if (parts.size() < 3) return;
       const int questionIndex = parts.at(1).toInt();
       const int answerIndex = parts.at(2).toInt();
 
-      if (questionIndex != session.currentQuestion)
-        return;
-      if (questionIndex < 0 || questionIndex >= scenario_.questions.size())
-        return;
+      if (questionIndex != session.currentQuestion) return;
+      if (questionIndex < 0 || questionIndex >= scenario_.questions.size()) return;
 
       const ScenarioQuestion &q = scenario_.questions.at(questionIndex);
       if (q.correctAnswerIndex == answerIndex) {
@@ -388,25 +423,45 @@ void BotRunner::processUpdate(const QJsonObject &update) {
     return;
   }
 
-  // ================== НОВОЕ СООБЩЕНИЕ (/start) ==================
+  // ================== НОВОЕ СООБЩЕНИЕ (/start, /myid) ==================
   if (updateType == QStringLiteral("message_created")) {
     const QJsonObject message = update.value("message").toObject();
-    const qint64 chatId = static_cast<qint64>(
-        message.value("recipient").toObject().value("chat_id").toDouble());
-    const QString text = message.value("body")
-                             .toObject()
-                             .value("text")
-                             .toString()
-                             .trimmed()
-                             .toLower();
+    const qint64 chatId = static_cast<qint64>(message.value("recipient").toObject().value("chat_id").toDouble());
+    
+    // Извлекаем ID пользователя и его имя
+    const QJsonObject sender = message.value("sender").toObject();
+    const qint64 userId = static_cast<qint64>(sender.value("user_id").toDouble());
+    
+    QString userName = sender.value("name").toString();
+    if (userName.isEmpty()) {
+        userName = sender.value("first_name").toString();
+    }
+    if (userName.isEmpty()) {
+        userName = QStringLiteral("Неизвестный");
+    }
 
-    qDebug() << "Текстовое сообщение от" << chatId << ":" << text;
+    const QString text = message.value("body").toObject().value("text").toString().trimmed().toLower();
 
-    if (chatId > 0 && (text == QStringLiteral("начать") ||
-                       text == QStringLiteral("/start"))) {
-      if (!sessions_.contains(chatId))
-        sessions_[chatId] = UserSession();
+    qDebug() << "Текстовое сообщение от" << chatId << "(" << userName << "):" << text;
+
+    if (chatId <= 0) return;
+
+    // --- КОМАНДА /myid ---
+    if (text == QStringLiteral("/myid")) {
+      QString reply = QStringLiteral("🆔 Ваши идентификаторы:\n\n"
+                                     "ID чата (chat_id): `%1`\n"
+                                     "ID пользователя (user_id): `%2`\n\n"
+                                     "Скопируйте ID чата и вставьте его в настройках программы.")
+                          .arg(chatId).arg(userId);
+      http_.sendMessage(token_, chatId, {{"text", reply}}, [](bool, QJsonObject, QString){});
+      return;
+    }
+
+    // --- КОМАНДА /start ---
+    if (text == QStringLiteral("начать") || text == QStringLiteral("/start")) {
+      if (!sessions_.contains(chatId)) sessions_[chatId] = UserSession();
       auto &session = sessions_[chatId];
+      session.userName = userName; // СОХРАНЯЕМ ИМЯ В СЕССИЮ
 
       if (session.isProcessing || session.currentQuestion >= 0) {
         qDebug() << "Сессия уже активна, /start проигнорирован";
@@ -416,12 +471,10 @@ void BotRunner::processUpdate(const QJsonObject &update) {
       qDebug() << "Запуск сценария для чата" << chatId;
       session.isProcessing = true;
       session.correctAnswersCount = 0;
-      emit statusChanged(
-          QStringLiteral("Новый запуск сценария для %1").arg(chatId));
+      emit statusChanged(QStringLiteral("Новый запуск сценария для %1").arg(chatId));
 
       clearChat(chatId, [this, chatId]() {
-        if (!sessions_.contains(chatId))
-          return;
+        if (!sessions_.contains(chatId)) return;
         qDebug() << "Чат очищен, отправляем приветствие для" << chatId;
         sessions_[chatId].isProcessing = false;
         sendGreeting(chatId, 0);
