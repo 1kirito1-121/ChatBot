@@ -25,18 +25,29 @@ jobs:
       - name: Build Project
         run: cmake --build build-windows --config Release
 
-      - name: Run windeployqt
+      - name: Run windeployqt and Package
         shell: pwsh
         run: |
           # Создаем папку для финальной сборки
           New-Item -ItemType Directory -Force -Path build-windows/package
           
-          # Копируем экзешник
-          Copy-Item "build-windows/Release/*.exe" -Destination "build-windows/package/"
+          # Ищем исполняемый файл chat_bot.exe во всей папке build-windows
+          Write-Host "Ищем chat_bot.exe..."
+          $exeFile = Get-ChildItem -Path "build-windows" -Filter "*.exe" -Recurse | Where-Object { $_.Name -eq "chat_bot.exe" } | Select-Object -First 1
+          
+          if ($null -eq $exeFile) {
+              Write-Error "ОШИБКА: chat_bot.exe не найден в папке build-windows!"
+              exit 1
+          }
+          
+          Write-Host "Найден файл: $($exeFile.FullName)"
+          
+          # Копируем экзешник в папку package
+          Copy-Item $exeFile.FullName -Destination "build-windows/package/"
           
           # Запускаем windeployqt для сбора DLL
           $windeploy = (Get-Command windeployqt.exe).Source
-          & $windeploy --release --no-translations --dir build-windows/package build-windows/package/*.exe
+          & $windeploy --release --no-translations --dir build-windows/package "build-windows/package/chat_bot.exe"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
