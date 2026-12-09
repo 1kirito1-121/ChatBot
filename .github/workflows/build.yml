@@ -19,28 +19,24 @@ jobs:
           target: 'desktop'
           arch: 'win64_msvc2022_64'
 
-      - name: Build Windows Package
+      - name: Configure CMake
+        run: cmake -B build-windows -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build Project
+        run: cmake --build build-windows --config Release
+
+      - name: Run windeployqt
         shell: pwsh
         run: |
-          # 1. Разрешаем выполнение скриптов в текущей сессии
-          Set-ExecutionPolicy -ExecutionPolicy Unrestricted -Scope Process -Force
+          # Создаем папку для финальной сборки
+          New-Item -ItemType Directory -Force -Path build-windows/package
           
-          # 2. Ищем windeployqt
+          # Копируем экзешник
+          Copy-Item "build-windows/Release/*.exe" -Destination "build-windows/package/"
+          
+          # Запускаем windeployqt для сбора DLL
           $windeploy = (Get-Command windeployqt.exe).Source
-          $qtRoot = Split-Path (Split-Path $windeploy -Parent) -Parent
-          Write-Host "Found QtRoot: $qtRoot"
-          
-          # 3. Проверяем, существует ли скрипт в текущей папке
-          if (Test-Path ".\build_windows.ps1") {
-              Write-Host "Скрипт найден, запускаем..."
-              # Вызываем через & (оператор вызова)
-              & ".\build_windows.ps1" -QtRoot $qtRoot
-          } else {
-              Write-Error "ОШИБКА: Файл build_windows.ps1 не найден в корне репозитория!"
-              # Выводим список файлов, чтобы понять, где мы находимся
-              Get-ChildItem -Path . -Name
-              exit 1
-          }
+          & $windeploy --release --no-translations --dir build-windows/package build-windows/package/*.exe
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
