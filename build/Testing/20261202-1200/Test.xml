@@ -25,11 +25,11 @@
 	ProcessorClockFrequency="2000.000000"
 	>
 	<Testing>
-		<StartDateTime>Dec 09 13:59 MSK</StartDateTime>
-		<StartTestTime>1796813970</StartTestTime>
+		<StartDateTime>Dec 10 14:24 MSK</StartDateTime>
+		<StartTestTime>1796901886</StartTestTime>
 		<TestList/>
-		<EndDateTime>Dec 09 13:59 MSK</EndDateTime>
-		<EndTestTime>1796813970</EndTestTime>
+		<EndDateTime>Dec 10 14:24 MSK</EndDateTime>
+		<EndTestTime>1796901886</EndTestTime>
 		<ElapsedMinutes>0</ElapsedMinutes>
 	</Testing>
 </Site>

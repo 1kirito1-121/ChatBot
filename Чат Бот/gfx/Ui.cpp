@@ -63,7 +63,6 @@ MainWindow::MainWindow(QWidget *parent)
   changeTokenButton_->setToolTip(QStringLiteral("Изменить токен бота"));
   changeTokenButton_->setFixedSize(32, 32);
 
-  // --- ПОЛЕ ДЛЯ ID ЧАТА АДМИНИСТРАТОРА ---
   adminChatIdInput_ = new QLineEdit;
   adminChatIdInput_->setPlaceholderText(QStringLiteral("ID чата для отчетов"));
   adminChatIdInput_->setToolTip(
@@ -74,7 +73,6 @@ MainWindow::MainWindow(QWidget *parent)
 
   QSettings settings;
   adminChatIdInput_->setText(settings.value("admin_chat_id").toString());
-  // ---------------------------------------
 
   auto *launchColumn = new QVBoxLayout;
   launchColumn->setSpacing(6);
@@ -86,7 +84,6 @@ MainWindow::MainWindow(QWidget *parent)
   launchCaption->setStyleSheet("color: #545d58; font-weight: 600;");
   launchColumn->addWidget(launchCaption);
 
-  // Добавляем поле для ID админа в колонку
   launchColumn->addWidget(adminChatIdInput_);
 
   launchColumn->addWidget(changeTokenButton_, 0, Qt::AlignCenter);
@@ -99,9 +96,6 @@ MainWindow::MainWindow(QWidget *parent)
   pageLayout->addLayout(launchRow);
   pageLayout->addSpacing(6);
 
-  // ==========================================
-  // ВОТ ТУТ БЫЛ ПРОПУЩЕН БЛОК СО СПИСКОМ И КНОПКАМИ
-  // ==========================================
   scenarioList_ = new QListWidget;
   scenarioList_->setSpacing(5);
   pageLayout->addWidget(scenarioList_, 1);
@@ -119,7 +113,6 @@ MainWindow::MainWindow(QWidget *parent)
   actions->insertStretch(0);
   actions->addStretch();
   pageLayout->addLayout(actions);
-  // ==========================================
 
   pages_->addWidget(listPage);
   setCentralWidget(pages_);
@@ -140,11 +133,9 @@ MainWindow::MainWindow(QWidget *parent)
     if (row < 0 || row >= scenarios_.size())
       return;
 
-    // 1. Получаем токен из QSettings
     QSettings settings;
     QString token = settings.value("bot_token").toString();
 
-    // Если токена нет — просим ввести
     if (token.trimmed().isEmpty()) {
       bool accepted = false;
       token = QInputDialog::getText(
@@ -156,10 +147,9 @@ MainWindow::MainWindow(QWidget *parent)
       if (!accepted || token.trimmed().isEmpty())
         return;
 
-      settings.setValue("bot_token", token.trimmed()); // Сохраняем!
+      settings.setValue("bot_token", token.trimmed());
     }
 
-    // 2. Получаем ID чата администратора
     qint64 adminChatId = 0;
     QString adminChatStr = adminChatIdInput_->text().trimmed();
     if (!adminChatStr.isEmpty()) {
@@ -171,12 +161,11 @@ MainWindow::MainWindow(QWidget *parent)
             "ID чата для отчетов должен быть положительным числом.");
         return;
       }
-      settings.setValue("admin_chat_id", adminChatStr); // Сохраняем ID
+      settings.setValue("admin_chat_id", adminChatStr);
     } else {
       settings.remove("admin_chat_id");
     }
 
-    // 3. Запускаем бота
     statusBar()->showMessage(QStringLiteral("Запуск бота..."));
 
     botRunner_ = new BotRunner(this);
@@ -203,7 +192,6 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     QString startError;
-    // ВОТ ЗДЕСЬ ПЕРЕДАЕМ adminChatId В START
     if (!runner->start(token.trimmed(), adminChatId, scenarios_.at(row),
                        &startError)) {
       QMessageBox::warning(this, QStringLiteral("Ошибка запуска"), startError);
@@ -273,13 +261,18 @@ void MainWindow::refreshScenarioList() {
     item->setTextAlignment(Qt::AlignCenter);
     scenarioList_->addItem(item);
   }
+  scenarioList_->setCurrentRow(-1);
+  launchButton_->setEnabled(botRunner_ && botRunner_->isRunning());
 }
 
 void MainWindow::showEditor(int scenarioIndex) {
-  const Scenario initial =
-      scenarioIndex >= 0 && scenarioIndex < scenarios_.size()
-          ? scenarios_.at(scenarioIndex)
-          : Scenario{QStringLiteral("Новый сценарий"), {}, {}, {}, {}};
+  Scenario initial;
+  if (scenarioIndex >= 0 && scenarioIndex < scenarios_.size()) {
+    initial = scenarios_.at(scenarioIndex);
+  } else {
+    initial.name = QStringLiteral("Новый сценарий");
+  }
+
   if (editor_) {
     pages_->removeWidget(editor_);
     editor_->deleteLater();

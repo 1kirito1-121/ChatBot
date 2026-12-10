@@ -1,0 +1,2589 @@
+==> ./CMakeLists.txt <==
+cmake_minimum_required(VERSION 3.21)
+project(ChatBotEditor LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTORCC ON)
+
+if(MSVC)
+	add_compile_options(/utf-8 /W4 /permissive- /Zc:__cplusplus)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+	add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+if(WIN32)
+	add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Network)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
+
+add_subdirectory("Чат Бот/gfx")
+add_subdirectory("Чат Бот/scr")
+
+include(CTest)
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+	add_subdirectory("Чат Бот/test")
+endif()
+
+==> ./cmake/mingw-w64-toolchain.cmake <==
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+
+set(CMAKE_C_COMPILER x86_64-w64-mingw32-gcc)
+set(CMAKE_CXX_COMPILER x86_64-w64-mingw32-g++)
+set(CMAKE_RC_COMPILER x86_64-w64-mingw32-windres)
+set(CMAKE_FIND_ROOT_PATH /usr/x86_64-w64-mingw32)
+
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+==> ./config.tl.opt.in <==
+"-help"
+
+==> ./README.md <==
+# Chat Bot Scenario Editor
+
+Qt Widgets application for creating and editing MAX chatbot scenarios. Scenarios are stored separately as JSON files in the application data directory. Each file contains editable scenario data and a `max_messages` export with MAX inline keyboards.
+
+## Build
+
+Requirements: CMake 3.21+, a C++17 compiler, and Qt 5.15+ or Qt 6 with Widgets, Network, and Test modules.
+
+```sh
+cmake -S . -B build
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+Run the application:
+
+```sh
+./build/Чат\ Бот/scr/chat_bot
+```
+
+## Windows Build
+
+On Windows, install Visual Studio 2022 Build Tools with the C++ workload, CMake, and a Qt 6 MSVC 2022 x64 kit with Widgets, Network, and Test modules. Extract `ChatBotEditor-Windows.zip`, then double-click `build_windows.bat`. It opens a PowerShell build and keeps the result visible. Alternatively, run this in PowerShell from the extracted folder:
+
+```powershell
+.\build_windows.ps1
+```
+
+The script automatically finds a matching kit under `C:\Qt`, configures and builds the app, runs tests, then uses `windeployqt` to create a runnable folder at `build-windows\package`. If Qt is installed elsewhere, pass its kit path explicitly:
+
+```powershell
+.\build_windows.ps1 -QtRoot "D:\Qt\6.12.1\msvc2022_64"
+```
+
+## Linux-to-Windows MinGW Cross-Build
+
+On Arch Linux, install the MinGW-w64 compiler and runtime packages. Qt itself must also be built for Windows with the MinGW target; the Linux Qt libraries cannot be linked into a Windows executable. Set `QT_MINGW_ROOT` to that target Qt prefix and run:
+
+```sh
+QT_MINGW_ROOT="$HOME/.local/opt/chatbot-cross/qt6-mingw" ./build_windows_mingw.sh
+```
+
+The cross-build skips executing tests because the produced Windows test programs cannot run natively on Linux. The resulting app and its Qt/MinGW DLLs are placed in `build-windows-mingw/package`.
+
+The project enables UTF-8 source handling for MSVC and uses Qt file APIs for paths, including Windows user directories containing non-ASCII characters.
+
+## Run A MAX Scenario
+
+1. Create a bot in the MAX business platform and obtain its access token.
+2. Start a conversation with the bot or add it to the target chat, then obtain that chat's ID.
+3. Select a saved scenario and press the round play button.
+4. Enter the bot token and chat ID in the prompts. The token field is masked and the token is not written to disk.
+
+For convenience, the prompts are prefilled from `MAX_BOT_TOKEN` and `MAX_CHAT_ID` environment variables when set.
+
+The runner sends greeting messages, asks each question with an inline keyboard, advances when a callback button is pressed, sends conclusion messages, and accepts `начать` or `/start` to repeat the scenario.
+
+This desktop runner uses MAX Long Polling for development and testing. MAX recommends Webhooks for production, and Long Polling cannot run at the same time as a Webhook for the same bot. The bot must have access to the configured dialog or chat. Requests use `platform-api2.max.ru` with the access token in the `Authorization` header.
+
+## Scenario Files
+
+Each scenario is stored as `<id>.json` under Qt's `AppDataLocation`. Files include the editable `scenario` object and `max_messages`, where question answers are represented as MAX `inline_keyboard` callback buttons. An older `scenarios.json` array is migrated to individual files when the app loads it.
+==> ./config.tl.opt <==
+-help
+
+==> './Чат Бот/gfx/Ui.cpp' <==
+#include "Ui.h"
+
+#include "UiStyle.h"
+
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QListWidgetItem>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSettings>
+#include <QStackedWidget>
+#include <QStandardPaths>
+#include <QStatusBar>
+#include <QVBoxLayout>
+
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent), scenarioManager_(QStandardPaths::writableLocation(
+                               QStandardPaths::AppDataLocation)) {
+  setWindowTitle(QStringLiteral("Редактор чат-бота"));
+  resize(920, 700);
+  setMinimumSize(680, 520);
+  setStyleSheet(applicationStyleSheet());
+
+  pages_ = new QStackedWidget;
+  auto *listPage = new QWidget;
+  auto *outerLayout = new QHBoxLayout(listPage);
+  outerLayout->setContentsMargins(24, 20, 24, 20);
+  outerLayout->addStretch();
+
+  auto *content = new QWidget;
+  content->setMaximumWidth(700);
+  content->setMinimumWidth(560);
+  auto *pageLayout = new QVBoxLayout(content);
+  pageLayout->setContentsMargins(0, 0, 0, 0);
+  pageLayout->setSpacing(14);
+  outerLayout->addWidget(content);
+  outerLayout->addStretch();
+
+  auto *heading = new QLabel(QStringLiteral("Сценарии чат-бота"));
+  heading->setObjectName("pageTitle");
+  heading->setAlignment(Qt::AlignCenter);
+  pageLayout->addWidget(heading);
+
+  auto *description = new QLabel(QStringLiteral(
+      "Выберите сценарий для редактирования или создайте новый."));
+  description->setAlignment(Qt::AlignCenter);
+  description->setStyleSheet("color: #626a66;");
+  pageLayout->addWidget(description);
+
+  launchButton_ = new QPushButton(QStringLiteral("▶"));
+  launchButton_->setObjectName("launchButton");
+  launchButton_->setAccessibleName(QStringLiteral("Запустить бота"));
+  launchButton_->setToolTip(QStringLiteral("Запустить бота"));
+  launchButton_->setFixedSize(76, 76);
+  launchButton_->setEnabled(false);
+
+  changeTokenButton_ = new QPushButton(QStringLiteral("⚙"));
+  changeTokenButton_->setToolTip(QStringLiteral("Изменить токен бота"));
+  changeTokenButton_->setFixedSize(32, 32);
+
+  // --- ПОЛЕ ДЛЯ ID ЧАТА АДМИНИСТРАТОРА ---
+  adminChatIdInput_ = new QLineEdit;
+  adminChatIdInput_->setPlaceholderText(QStringLiteral("ID чата для отчетов"));
+  adminChatIdInput_->setToolTip(
+      QStringLiteral("Сюда будут приходить результаты прохождения опроса. "
+                     "Оставьте пустым, если не нужно."));
+  adminChatIdInput_->setAlignment(Qt::AlignCenter);
+  adminChatIdInput_->setMaximumWidth(200);
+
+  QSettings settings;
+  adminChatIdInput_->setText(settings.value("admin_chat_id").toString());
+  // ---------------------------------------
+
+  auto *launchColumn = new QVBoxLayout;
+  launchColumn->setSpacing(6);
+  launchColumn->setAlignment(Qt::AlignCenter);
+  launchColumn->addWidget(launchButton_, 0, Qt::AlignCenter);
+
+  auto *launchCaption = new QLabel(QStringLiteral("Запустить бота"));
+  launchCaption->setAlignment(Qt::AlignCenter);
+  launchCaption->setStyleSheet("color: #545d58; font-weight: 600;");
+  launchColumn->addWidget(launchCaption);
+
+  // Добавляем поле для ID админа в колонку
+  launchColumn->addWidget(adminChatIdInput_);
+
+  launchColumn->addWidget(changeTokenButton_, 0, Qt::AlignCenter);
+
+  auto *launchRow = new QHBoxLayout;
+  launchRow->addStretch();
+  launchRow->addLayout(launchColumn);
+  launchRow->addStretch();
+  pageLayout->addSpacing(10);
+  pageLayout->addLayout(launchRow);
+  pageLayout->addSpacing(6);
+
+  // ==========================================
+  // ВОТ ТУТ БЫЛ ПРОПУЩЕН БЛОК СО СПИСКОМ И КНОПКАМИ
+  // ==========================================
+  scenarioList_ = new QListWidget;
+  scenarioList_->setSpacing(5);
+  pageLayout->addWidget(scenarioList_, 1);
+
+  auto *actions = new QHBoxLayout;
+  auto *addButton = new QPushButton(QStringLiteral("+ Добавить сценарий"));
+  addButton->setObjectName("primaryButton");
+  auto *editButton = new QPushButton(QStringLiteral("Редактировать"));
+  editButton->setEnabled(false);
+  auto *deleteButton = new QPushButton(QStringLiteral("Удалить сценарий"));
+  deleteButton->setEnabled(false);
+  actions->addWidget(addButton);
+  actions->addWidget(editButton);
+  actions->addWidget(deleteButton);
+  actions->insertStretch(0);
+  actions->addStretch();
+  pageLayout->addLayout(actions);
+  // ==========================================
+
+  pages_->addWidget(listPage);
+  setCentralWidget(pages_);
+
+  QObject::connect(addButton, &QPushButton::clicked, this,
+                   [this] { showEditor(); });
+
+  QObject::connect(changeTokenButton_, &QPushButton::clicked, this,
+                   &MainWindow::changeToken);
+
+  QObject::connect(launchButton_, &QPushButton::clicked, this, [this] {
+    if (botRunner_ && botRunner_->isRunning()) {
+      botRunner_->stop();
+      return;
+    }
+
+    const int row = scenarioList_->currentRow();
+    if (row < 0 || row >= scenarios_.size())
+      return;
+
+    // 1. Получаем токен из QSettings
+    QSettings settings;
+    QString token = settings.value("bot_token").toString();
+
+    // Если токена нет — просим ввести
+    if (token.trimmed().isEmpty()) {
+      bool accepted = false;
+      token = QInputDialog::getText(
+          this, QStringLiteral("Подключение к MAX"),
+          QStringLiteral("Введите токен бота (он сохранится):"),
+          QLineEdit::Password, qEnvironmentVariable("MAX_BOT_TOKEN"),
+          &accepted);
+
+      if (!accepted || token.trimmed().isEmpty())
+        return;
+
+      settings.setValue("bot_token", token.trimmed()); // Сохраняем!
+    }
+
+    // 2. Получаем ID чата администратора
+    qint64 adminChatId = 0;
+    QString adminChatStr = adminChatIdInput_->text().trimmed();
+    if (!adminChatStr.isEmpty()) {
+      bool ok;
+      adminChatId = adminChatStr.toLongLong(&ok);
+      if (!ok || adminChatId <= 0) {
+        QMessageBox::warning(
+            this, "Ошибка",
+            "ID чата для отчетов должен быть положительным числом.");
+        return;
+      }
+      settings.setValue("admin_chat_id", adminChatStr); // Сохраняем ID
+    } else {
+      settings.remove("admin_chat_id");
+    }
+
+    // 3. Запускаем бота
+    statusBar()->showMessage(QStringLiteral("Запуск бота..."));
+
+    botRunner_ = new BotRunner(this);
+    BotRunner *runner = botRunner_;
+
+    QObject::connect(
+        runner, &BotRunner::statusChanged, this,
+        [this](const QString &status) { statusBar()->showMessage(status); });
+    QObject::connect(runner, &BotRunner::errorOccurred, this,
+                     [this](const QString &errorMessage) {
+                       statusBar()->showMessage(
+                           QStringLiteral("Ошибка: %1").arg(errorMessage),
+                           5000);
+                     });
+    QObject::connect(runner, &BotRunner::stopped, this, [this, runner] {
+      if (botRunner_ != runner)
+        return;
+      botRunner_ = nullptr;
+      launchButton_->setText(QStringLiteral("▶"));
+      launchButton_->setAccessibleName(QStringLiteral("Запустить бота"));
+      launchButton_->setToolTip(QStringLiteral("Запустить бота"));
+      launchButton_->setEnabled(scenarioList_->currentRow() >= 0);
+      runner->deleteLater();
+    });
+
+    QString startError;
+    // ВОТ ЗДЕСЬ ПЕРЕДАЕМ adminChatId В START
+    if (!runner->start(token.trimmed(), adminChatId, scenarios_.at(row),
+                       &startError)) {
+      QMessageBox::warning(this, QStringLiteral("Ошибка запуска"), startError);
+      botRunner_ = nullptr;
+      runner->deleteLater();
+      return;
+    }
+
+    launchButton_->setText(QStringLiteral("■"));
+    launchButton_->setAccessibleName(QStringLiteral("Остановить бота"));
+    launchButton_->setToolTip(QStringLiteral("Остановить бота"));
+  });
+  QObject::connect(scenarioList_, &QListWidget::currentRowChanged, this,
+                   [this, editButton, deleteButton](int row) {
+                     const bool hasSelection = row >= 0;
+                     editButton->setEnabled(hasSelection);
+                     deleteButton->setEnabled(hasSelection);
+                     launchButton_->setEnabled(
+                         hasSelection ||
+                         (botRunner_ && botRunner_->isRunning()));
+                   });
+  QObject::connect(editButton, &QPushButton::clicked, this, [this] {
+    const int row = scenarioList_->currentRow();
+    if (row >= 0 && row < scenarios_.size())
+      showEditor(row);
+  });
+  QObject::connect(deleteButton, &QPushButton::clicked, this, [this] {
+    const int row = scenarioList_->currentRow();
+    if (row < 0 || row >= scenarios_.size())
+      return;
+    QString error;
+    if (!scenarioManager_.removeScenario(scenarios_.at(row), &error)) {
+      QMessageBox::warning(this, QStringLiteral("Ошибка удаления"), error);
+      return;
+    }
+    scenarios_.removeAt(row);
+    refreshScenarioList();
+  });
+  QObject::connect(
+      scenarioList_, &QListWidget::itemDoubleClicked, this,
+      [this](QListWidgetItem *item) { showEditor(scenarioList_->row(item)); });
+
+  QString loadError;
+  scenarios_ = scenarioManager_.loadScenarios(&loadError);
+  if (!loadError.isEmpty())
+    QMessageBox::warning(this, QStringLiteral("Ошибка чтения сценариев"),
+                         loadError);
+  refreshScenarioList();
+}
+
+void MainWindow::changeToken() {
+  QSettings settings;
+  settings.remove("bot_token");
+  QMessageBox::information(
+      this, QStringLiteral("Смена токена"),
+      QStringLiteral("Токен удален. При следующем запуске вам будет предложено "
+                     "ввести новый."));
+}
+
+void MainWindow::refreshScenarioList() {
+  scenarioList_->clear();
+  for (const Scenario &scenario : scenarios_) {
+    const QString label =
+        QStringLiteral("%1   ·   %2 вопрос(ов)")
+            .arg(scenario.name, QString::number(scenario.questions.size()));
+    auto *item = new QListWidgetItem(label);
+    item->setTextAlignment(Qt::AlignCenter);
+    scenarioList_->addItem(item);
+  }
+}
+
+void MainWindow::showEditor(int scenarioIndex) {
+  const Scenario initial =
+      scenarioIndex >= 0 && scenarioIndex < scenarios_.size()
+          ? scenarios_.at(scenarioIndex)
+          : Scenario{QStringLiteral("Новый сценарий"), {}, {}, {}, {}};
+  if (editor_) {
+    pages_->removeWidget(editor_);
+    editor_->deleteLater();
+  }
+  editor_ = new ScenarioEditorWidget(
+      initial,
+      [this, scenarioIndex](Scenario scenario) {
+        if (scenario.name.isEmpty())
+          scenario.name = QStringLiteral("Без названия");
+        QString error;
+        if (!scenarioManager_.saveScenario(&scenario, &error)) {
+          QMessageBox::warning(this, QStringLiteral("Ошибка сохранения"),
+                               error);
+          return;
+        }
+        if (scenarioIndex >= 0 && scenarioIndex < scenarios_.size())
+          scenarios_[scenarioIndex] = scenario;
+        else
+          scenarios_.append(scenario);
+        refreshScenarioList();
+        showScenarioList();
+      },
+      [this] { showScenarioList(); });
+  pages_->addWidget(editor_);
+  pages_->setCurrentWidget(editor_);
+}
+
+void MainWindow::showScenarioList() {
+  if (editor_) {
+    pages_->removeWidget(editor_);
+    editor_->deleteLater();
+    editor_ = nullptr;
+  }
+  pages_->setCurrentIndex(0);
+}
+==> './Чат Бот/gfx/Ui.h' <==
+#pragma once
+
+#include "../include/BotCredentials.h"
+#include "../include/BotRunner.h"
+#include "../include/HttpClient.h"
+#include "../include/ScenarioManager.h"
+#include "UiScenario.h"
+
+#include <QMainWindow>
+
+class QListWidget;
+class QPushButton;
+class QStackedWidget;
+
+class MainWindow final : public QMainWindow {
+public:
+  explicit MainWindow(QWidget *parent = nullptr);
+
+private:
+  void refreshScenarioList();
+  void showEditor(int scenarioIndex = -1);
+  void showScenarioList();
+  void changeToken();
+
+  QListWidget *scenarioList_ = nullptr;
+    QLineEdit *adminChatIdInput_ = nullptr;
+  QPushButton *launchButton_ = nullptr;
+  QPushButton *changeTokenButton_ = nullptr;
+  QStackedWidget *pages_ = nullptr;
+  ScenarioEditorWidget *editor_ = nullptr;
+  BotRunner *botRunner_ = nullptr;
+  HttpClient *httpFinder_ = nullptr;
+  ScenarioManager scenarioManager_;
+  QVector<Scenario> scenarios_;
+};
+==> './Чат Бот/gfx/CMakeLists.txt' <==
+add_library(chat_bot_graphics
+	Ui.cpp
+	UiScenario.cpp
+)
+
+target_include_directories(chat_bot_graphics PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(chat_bot_graphics PUBLIC Qt${QT_VERSION_MAJOR}::Widgets)
+
+==> './Чат Бот/gfx/UiScenario.h' <==
+#pragma once
+
+#include "../include/Scenario.h"
+
+#include <QLineEdit>
+#include <QVector>
+#include <QWidget>
+#include <QRadioButton>
+#include <QButtonGroup>
+
+#include <functional>
+
+class QVBoxLayout;
+
+class ScenarioEditorWidget final : public QWidget {
+public:
+  using SaveHandler = std::function<void(Scenario)>;
+  using CancelHandler = std::function<void()>;
+
+  ScenarioEditorWidget(const Scenario &scenario, SaveHandler onSave,
+                       CancelHandler onCancel, QWidget *parent = nullptr);
+
+private:
+  struct MessageField {
+    QWidget *row = nullptr;
+    QLineEdit *input = nullptr;
+  };
+
+  // НОВАЯ СТРУКТУРА для хранения пары
+  struct AnswerField {
+    QLineEdit *input = nullptr;
+    QRadioButton *radio = nullptr;
+  };
+
+  struct QuestionField {
+    QWidget *group = nullptr;
+    QLineEdit *prompt = nullptr;
+    QVector<AnswerField> answers; // <--- Изменено
+    QButtonGroup *radioGroup = nullptr;    
+  };
+
+  void addMessageField(QVBoxLayout *layout, QVector<MessageField> *fields,
+                       const QString &text);
+  void addQuestionField(const ScenarioQuestion &question = {});
+  void addAnswerField(QuestionField *question, QVBoxLayout *layout,
+                      const QString &text, bool isCorrect); 
+  Scenario collectScenario() const;
+
+  QLineEdit *nameInput_ = nullptr;
+  QVBoxLayout *greetingsLayout_ = nullptr;
+  QVBoxLayout *questionsLayout_ = nullptr;
+  QVBoxLayout *conclusionsLayout_ = nullptr;
+  QVector<MessageField> greetings_;
+  QVector<QuestionField> questions_;
+  QVector<MessageField> conclusions_;
+  SaveHandler onSave_;
+  CancelHandler onCancel_;
+};
+==> './Чат Бот/gfx/UiStyle.h' <==
+#pragma once
+
+#include <QString>
+
+inline QString applicationStyleSheet() {
+  return QStringLiteral(R"(
+        QWidget { background: #f1f2f1; color: #26312d; font-size: 14px; }
+        QLabel#pageTitle { font-size: 24px; font-weight: 700; color: #26312d; }
+        QListWidget { background: #f1f2f1; border: 1px solid #c9cecb; border-radius: 4px; padding: 8px; }
+        QListWidget::item { min-height: 42px; padding: 10px; border: 1px solid #d9ddda; border-radius: 4px; }
+        QListWidget::item:selected { background: #dfe3e0; color: #26312d; border-color: #9da8a1; }
+        QGroupBox { background: #f1f2f1; border: 1px solid #c9cecb; border-radius: 4px; margin-top: 12px; padding: 14px 10px 10px; font-weight: 600; }
+        QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 5px; }
+        QLineEdit { background: #f1f2f1; border: 1px solid #c9cecb; border-radius: 4px; padding: 9px; selection-background-color: #707a74; }
+        QLineEdit:focus { border: 1px solid #707a74; }
+        QPushButton { background: #f1f2f1; border: 1px solid #c9cecb; border-radius: 4px; padding: 8px 12px; }
+        QPushButton:hover { background: #e5e7e5; }
+        QPushButton#primaryButton { color: #f1f2f1; background: #545d58; border-color: #545d58; font-weight: 600; }
+        QPushButton#primaryButton:hover { background: #424a45; }
+        QPushButton#addContentButton { color: #225b48; background: #e2eee8; border: 1px solid #a9c7b7; border-radius: 4px; padding: 10px 16px; font-weight: 600; }
+        QPushButton#addContentButton:hover { background: #d4e7dc; border-color: #7da990; }
+        QPushButton#addContentButton:pressed { background: #c4dece; }
+        QPushButton#launchButton { color: #f1f2f1; background: #545d58; border: 0; border-radius: 38px; font-weight: 700; font-size: 24px; }
+        QPushButton#launchButton:hover { background: #424a45; }
+        QPushButton#launchButton:pressed { background: #343b37; }
+        QPushButton:disabled { color: #9da49f; background: #e6e8e6; border-color: #d5d9d6; }
+        QScrollArea { background: #f1f2f1; }
+    )");
+}
+
+==> './Чат Бот/gfx/UiScenario.cpp' <==
+#include "UiScenario.h"
+
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QVBoxLayout>
+#include <QRadioButton>
+#include <QButtonGroup>
+
+ScenarioEditorWidget::ScenarioEditorWidget(const Scenario &scenario,
+                                           SaveHandler onSave,
+                                           CancelHandler onCancel,
+                                           QWidget *parent)
+    : QWidget(parent), onSave_(std::move(onSave)),
+      onCancel_(std::move(onCancel)) {
+  auto *outerLayout = new QHBoxLayout(this);
+  outerLayout->setContentsMargins(24, 16, 24, 16);
+  outerLayout->addStretch();
+
+  auto *editorContent = new QWidget;
+  editorContent->setMaximumWidth(780);
+  editorContent->setMinimumWidth(560);
+  auto *pageLayout = new QVBoxLayout(editorContent);
+  pageLayout->setContentsMargins(0, 0, 0, 0);
+  pageLayout->setSpacing(14);
+  outerLayout->addWidget(editorContent);
+  outerLayout->addStretch();
+
+  auto *heading = new QLabel(scenario.name.isEmpty()
+                                 ? QStringLiteral("Новый сценарий")
+                                 : QStringLiteral("Редактирование сценария"));
+  heading->setObjectName("pageTitle");
+  heading->setAlignment(Qt::AlignCenter);
+  pageLayout->addWidget(heading);
+
+  auto *scrollArea = new QScrollArea;
+  scrollArea->setWidgetResizable(true);
+  scrollArea->setFrameShape(QFrame::NoFrame);
+  pageLayout->addWidget(scrollArea, 1);
+
+  auto *content = new QWidget;
+  auto *contentLayout = new QVBoxLayout(content);
+  contentLayout->setContentsMargins(2, 2, 8, 8);
+  contentLayout->setSpacing(14);
+  scrollArea->setWidget(content);
+
+  // --- Название ---
+  auto *nameGroup = new QGroupBox(QStringLiteral("Название сценария"));
+  auto *nameLayout = new QVBoxLayout(nameGroup);
+  nameInput_ = new QLineEdit(scenario.name);
+  nameInput_->setPlaceholderText(
+      QStringLiteral("Например, запись на консультацию"));
+  nameLayout->addWidget(nameInput_);
+  contentLayout->addWidget(nameGroup);
+
+  // --- Приветствие (ровно 1) ---
+  auto *greetingGroup =
+      new QGroupBox(QStringLiteral("Приветственное сообщение"));
+  greetingsLayout_ = new QVBoxLayout(greetingGroup);
+  addMessageField(greetingsLayout_, &greetings_, 
+                  scenario.greetings.isEmpty() ? "" : scenario.greetings.first());
+  contentLayout->addWidget(greetingGroup);
+
+  // --- Вопросы ---
+  auto *questionsGroup =
+      new QGroupBox(QStringLiteral("Вопросы и варианты ответа"));
+  questionsLayout_ = new QVBoxLayout(questionsGroup);
+  for (const ScenarioQuestion &question : scenario.questions)
+    addQuestionField(question);
+  contentLayout->addWidget(questionsGroup);
+
+  // Кнопка добавления вопроса
+  auto *addQuestion = new QPushButton(QStringLiteral("+ Добавить вопрос"));
+  addQuestion->setObjectName("addContentButton");
+  addQuestion->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  addQuestion->setMinimumHeight(40);
+  QObject::connect(addQuestion, &QPushButton::clicked, this,
+                   [this] { addQuestionField(); });
+  contentLayout->addWidget(addQuestion);
+
+  // --- Заключение (ровно 1) ---
+  auto *conclusionGroup =
+      new QGroupBox(QStringLiteral("Заключительное сообщение"));
+  conclusionsLayout_ = new QVBoxLayout(conclusionGroup);
+  addMessageField(conclusionsLayout_, &conclusions_, 
+                  scenario.conclusions.isEmpty() ? "" : scenario.conclusions.first());
+  contentLayout->addWidget(conclusionGroup);
+  
+  contentLayout->addStretch();
+
+  // --- Кнопки сохранения ---
+  auto *actions = new QHBoxLayout;
+  actions->addStretch();
+  auto *cancelButton = new QPushButton(QStringLiteral("Отмена"));
+  auto *saveButton = new QPushButton(QStringLiteral("Сохранить сценарий"));
+  saveButton->setObjectName("primaryButton");
+  actions->addWidget(cancelButton);
+  actions->addWidget(saveButton);
+  actions->addStretch();
+  pageLayout->addLayout(actions);
+
+  QObject::connect(cancelButton, &QPushButton::clicked, this, [this] {
+    if (onCancel_)
+      onCancel_();
+  });
+  QObject::connect(saveButton, &QPushButton::clicked, this, [this] {
+    if (onSave_)
+      onSave_(collectScenario());
+  });
+}
+
+void ScenarioEditorWidget::addMessageField(QVBoxLayout *layout,
+                                           QVector<MessageField> *fields,
+                                           const QString &text) {
+  auto *row = new QWidget;
+  auto *rowLayout = new QHBoxLayout(row);
+  rowLayout->setContentsMargins(0, 0, 0, 0);
+  auto *input = new QLineEdit(text);
+  input->setPlaceholderText(QStringLiteral("Текст сообщения для чат-бота"));
+  rowLayout->addWidget(input, 1);
+  layout->addWidget(row);
+  fields->append({row, input});
+}
+
+void ScenarioEditorWidget::addQuestionField(const ScenarioQuestion &question) {
+  auto *group =
+      new QGroupBox(QStringLiteral("Вопрос %1").arg(questions_.size() + 1));
+  group->setObjectName("scenarioQuestion");
+  auto *groupLayout = new QVBoxLayout(group);
+  auto *questionRow = new QHBoxLayout;
+  auto *prompt = new QLineEdit(question.prompt);
+  prompt->setObjectName("questionPrompt");
+  prompt->setPlaceholderText(QStringLiteral("Введите вопрос чат-бота"));
+  auto *removeQuestion = new QPushButton(QStringLiteral("Удалить вопрос"));
+  questionRow->addWidget(prompt, 1);
+  questionRow->addWidget(removeQuestion);
+  groupLayout->addLayout(questionRow);
+
+  auto *answerLayout = new QVBoxLayout;
+  groupLayout->addLayout(answerLayout);
+  
+  QuestionField field;
+  field.group = group;
+  field.prompt = prompt;
+  field.radioGroup = new QButtonGroup(group);
+  
+  // Определяем правильный индекс (если -1, делаем первый правильным)
+  int correctIdx = question.correctAnswerIndex;
+  if (correctIdx < 0 && !question.answers.isEmpty()) {
+      correctIdx = 0;
+  }
+  
+  // Загружаем существующие ответы
+  for (int i = 0; i < question.answers.size(); ++i) {
+    addAnswerField(&field, answerLayout, question.answers[i], i == correctIdx);
+  }
+  
+  // Если ответов не было, создаем один пустой и делаем его правильным по умолчанию
+  if (field.answers.isEmpty()) {
+    addAnswerField(&field, answerLayout, "", true);
+  }
+
+  auto *addAnswer = new QPushButton(QStringLiteral("+ Добавить вариант ответа"));
+  QObject::connect(addAnswer, &QPushButton::clicked, this,
+                   [this, group, answerLayout] {
+                     for (QuestionField &current : questions_) {
+                       if (current.group == group) {
+                         addAnswerField(&current, answerLayout, "", false);
+                         break;
+                       }
+                     }
+                   });
+  groupLayout->addWidget(addAnswer);
+  questionsLayout_->addWidget(group);
+  questions_.append(field);
+
+  QObject::connect(removeQuestion, &QPushButton::clicked, this, [this, group] {
+    for (qsizetype index = 0; index < questions_.size(); ++index) {
+      if (questions_.at(index).group == group) {
+        questions_.removeAt(index);
+        break;
+      }
+    }
+    questionsLayout_->removeWidget(group);
+    group->deleteLater();
+  });
+}
+
+void ScenarioEditorWidget::addAnswerField(QuestionField *question,
+                                          QVBoxLayout *layout,
+                                          const QString &text, bool isCorrect) {
+  auto *row = new QWidget;
+  auto *rowLayout = new QHBoxLayout(row);
+  rowLayout->setContentsMargins(18, 0, 0, 0);
+  
+  // Радиокнопка для выбора правильного ответа
+  auto *radio = new QRadioButton;
+  question->radioGroup->addButton(radio);
+  radio->setChecked(isCorrect);
+
+  auto *input = new QLineEdit(text);
+  input->setObjectName("answerOption");
+  input->setPlaceholderText(QStringLiteral("Вариант ответа"));
+  auto *removeButton = new QPushButton(QStringLiteral("Удалить"));
+  
+  rowLayout->addWidget(radio);
+  rowLayout->addWidget(input, 1);
+  rowLayout->addWidget(removeButton);
+  layout->addWidget(row);
+  
+  // Сохраняем пару (поле ввода + радиокнопка)
+  question->answers.append({input, radio});
+
+  QObject::connect(removeButton, &QPushButton::clicked, this,
+                   [this, questionGroup = question->group, layout, row, radio] {
+                     for (QuestionField &current : questions_) {
+                       if (current.group == questionGroup) {
+                         // Находим и удаляем пару по радиокнопке
+                         for (int i = 0; i < current.answers.size(); ++i) {
+                             if (current.answers[i].radio == radio) {
+                                 current.answers.removeAt(i);
+                                 break;
+                             }
+                         }
+                         break;
+                       }
+                     }
+                     layout->removeWidget(row);
+                     row->deleteLater();
+                   });
+}
+
+Scenario ScenarioEditorWidget::collectScenario() const {
+  Scenario scenario;
+  scenario.name = nameInput_->text().trimmed();
+  
+  // Приветствие
+  if (!greetings_.isEmpty() && !greetings_.first().input->text().trimmed().isEmpty()) {
+    scenario.greetings.append(greetings_.first().input->text().trimmed());
+  }
+  
+  // Вопросы
+  for (const QuestionField &field : questions_) {
+    ScenarioQuestion question;
+    question.prompt = field.prompt->text().trimmed();
+    
+    int correctIndex = -1;
+    // Собираем только непустые ответы и сразу вычисляем правильный индекс
+    for (int i = 0; i < field.answers.size(); ++i) {
+      const QString text = field.answers[i].input->text().trimmed();
+      if (!text.isEmpty()) {
+        if (field.answers[i].radio->isChecked()) {
+            correctIndex = question.answers.size(); // Индекс в новом массиве непустых ответов
+        }
+        question.answers.append(text);
+      }
+    }
+    
+    // Если правильный ответ не выбран, делаем первый правильным
+    if (correctIndex == -1 && !question.answers.isEmpty()) {
+        correctIndex = 0;
+    }
+    
+    question.correctAnswerIndex = correctIndex;
+    
+    if (!question.prompt.isEmpty() || !question.answers.isEmpty())
+      scenario.questions.append(question);
+  }
+
+  // Заключение
+  if (!conclusions_.isEmpty() && !conclusions_.first().input->text().trimmed().isEmpty()) {
+    scenario.conclusions.append(conclusions_.first().input->text().trimmed());
+  }
+  
+  return scenario;
+}
+==> './Чат Бот/include/Scenario.h' <==
+#pragma once
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QString>
+#include <QVector>
+#include <climits>
+
+struct ScenarioQuestion {
+  QString prompt;
+  QVector<QString> answers;
+
+  int correctAnswerIndex = -1;
+  QVector<int> correctIndexes;
+
+  bool isMultiChoice() const { return correctIndexes.size() > 1; }
+
+  QVector<int> effectiveCorrectIndexes() const {
+    QVector<int> result;
+    const auto inRange = [this](int i) { return i >= 0 && i < answers.size(); };
+    if (!correctIndexes.isEmpty()) {
+      for (int i : correctIndexes) {
+        if (inRange(i) && !result.contains(i))
+          result.append(i);
+      }
+      if (!result.isEmpty())
+        return result;
+    }
+    if (inRange(correctAnswerIndex))
+      result.append(correctAnswerIndex);
+    return result;
+  }
+
+  void syncLegacyCorrectIndex() {
+    correctAnswerIndex = correctIndexes.isEmpty() ? -1 : correctIndexes.first();
+  }
+
+  void setSingleCorrect(int index) {
+    correctIndexes.clear();
+    correctAnswerIndex = index;
+    if (index >= 0)
+      correctIndexes.append(index);
+  }
+
+  void setMultiCorrect(const QVector<int> &indexes) {
+    correctIndexes = indexes;
+    syncLegacyCorrectIndex();
+  }
+};
+
+struct FinalBlock {
+  int minScore = 0;
+  int maxScore = INT_MAX;
+  QString text;
+
+  bool matches(int score) const {
+    return score >= minScore && score <= maxScore;
+  }
+};
+
+struct Scenario {
+  QString id;
+  QString name;
+  QVector<QString> greetings;
+  QVector<ScenarioQuestion> questions;
+  QVector<QString> conclusions;
+  QVector<FinalBlock> finals;
+
+  QString finalTextForScore(int score) const {
+    if (!finals.isEmpty()) {
+      for (const FinalBlock &block : finals) {
+        if (block.matches(score))
+          return block.text;
+      }
+      const FinalBlock *best = &finals.first();
+      for (const FinalBlock &block : finals) {
+        if (block.maxScore > best->maxScore)
+          best = &block;
+      }
+      return best->text;
+    }
+    if (!conclusions.isEmpty())
+      return conclusions.first();
+    return QString();
+  }
+
+  int maxScore() const { return questions.size(); }
+};
+==> './Чат Бот/include/FileManager.h' <==
+#pragma once
+
+#include <string>
+#include <vector>
+
+class FileManager {
+public:
+  std::vector<std::string> readFile(const std::string &directory) const;
+  void writeFile(const std::string &directory,
+                 const std::vector<std::string> &data) const;
+};
+==> './Чат Бот/include/BotRunner.h' <==
+#pragma once
+
+#include "../include/HttpClient.h"
+#include "../include/Scenario.h"
+#include <QObject>
+#include <QVector>
+#include <QHash>
+#include <functional>
+
+class BotRunner : public QObject {
+  Q_OBJECT
+public:
+  explicit BotRunner(QObject *parent = nullptr);
+
+  bool start(const QString &token, qint64 adminChatId, const Scenario &scenario, QString *error = nullptr);
+  void stop();
+  bool isRunning() const;
+
+signals:
+  void statusChanged(const QString &status);
+  void errorOccurred(const QString &error);
+  void stopped();
+
+private:
+  struct UserSession {
+    qsizetype currentQuestion = -1;
+    int correctAnswersCount = 0;
+    bool isProcessing = false;
+    QString userName;
+  };
+
+  void sendGreeting(qint64 chatId, qsizetype index);
+  void sendQuestion(qint64 chatId, qsizetype index);
+  void sendConclusion(qint64 chatId, qsizetype index);
+  void beginPolling();
+  void processUpdate(const QJsonObject &update);
+  void clearChat(qint64 chatId, std::function<void()> onFinished);
+
+  HttpClient http_;
+  QString token_;
+  qint64 adminChatId_ = 0;
+  Scenario scenario_;
+  bool running_ = false;
+  bool hasMarker_ = false;
+  qint64 marker_ = 0;
+  bool isPolling_ = false;
+  qint64 lastUpdateId_ = -1;
+
+  QHash<qint64, UserSession> sessions_;
+};
+==> './Чат Бот/include/BotCredentials.h' <==
+#pragma once
+
+#include <QString>
+
+struct BotCredentials {
+  QString token;
+  qint64 chatId = 0;
+};
+
+bool parseBotCredentials(const QString &token, const QString &chatId,
+                         BotCredentials *credentials, QString *error = nullptr);
+
+==> './Чат Бот/include/HttpClient.h' <==
+#pragma once
+
+#include <QByteArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QUrl>
+
+#include <functional>
+
+class QNetworkAccessManager;
+
+class HttpClient final : public QObject {
+  Q_OBJECT
+
+public:
+  using ReplyHandler = std::function<void(bool, QJsonObject, QString)>;
+
+  explicit HttpClient(QObject *parent = nullptr);
+
+  void getChatId(const QString &token, ReplyHandler handler);
+
+  void sendMessage(const QString &token, qint64 chatId,
+                   const QJsonObject &message, ReplyHandler handler);
+				   
+  void getUpdates(const QString &token, bool hasMarker, qint64 marker,
+                  ReplyHandler handler);
+
+  void answerCallback(const QString &token, const QString &callbackId,
+                      const QString &notification, ReplyHandler handler);
+
+  void getMessages(const QString &token, qint64 chatId, ReplyHandler handler);
+
+  void deleteMessage(const QString &token, qint64 chatId,
+                     const QString &messageId, ReplyHandler handler);
+
+  void cancelPendingRequests();
+
+  void setBotCommands(const QString &token, const QJsonArray &commands,
+                      ReplyHandler handler);
+
+private:
+  void sendRequest(const QString &method, const QUrl &url,
+                   const QByteArray &body, const QString &token,
+                   ReplyHandler handler, bool forceClose = false);
+
+  QNetworkAccessManager *network_ = nullptr;
+};
+==> './Чат Бот/include/ScenarioManager.h' <==
+#pragma once
+
+#include "Scenario.h"
+
+#include <QString>
+#include <QVector>
+
+class ScenarioManager {
+public:
+  explicit ScenarioManager(QString directory);
+
+  QVector<Scenario> loadScenarios(QString *error = nullptr) const;
+  bool saveScenario(Scenario *scenario, QString *error = nullptr) const;
+  bool removeScenario(const Scenario &scenario, QString *error = nullptr) const;
+
+private:
+  QString scenarioFilePath(const QString &id) const;
+
+  QString directory_;
+};
+==> './Чат Бот/test/CMakeLists.txt' <==
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
+
+add_executable(chat_bot_tests ScenarioEditorTests.cpp)
+target_link_libraries(chat_bot_tests PRIVATE
+	chat_bot_graphics
+	Qt${QT_VERSION_MAJOR}::Test
+)
+
+add_executable(scenario_manager_tests ScenarioManagerTests.cpp)
+target_link_libraries(scenario_manager_tests PRIVATE
+	chat_bot_scenarios
+	Qt${QT_VERSION_MAJOR}::Test
+)
+
+add_executable(utility_tests
+	UtilityTests.cpp
+	../scr/FileManager.cpp
+	../scr/BotCredentials.cpp
+)
+target_include_directories(utility_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../include")
+target_link_libraries(utility_tests PRIVATE Qt${QT_VERSION_MAJOR}::Test)
+
+add_test(NAME scenario_editor_tests COMMAND chat_bot_tests)
+add_test(NAME scenario_manager_tests COMMAND scenario_manager_tests)
+add_test(NAME utility_tests COMMAND utility_tests)
+set_tests_properties(scenario_editor_tests scenario_manager_tests utility_tests PROPERTIES
+	ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+==> './Чат Бот/test/ScenarioManagerTests.cpp' <==
+#include "ScenarioManager.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <algorithm>
+
+class ScenarioManagerTests final : public QObject {
+  Q_OBJECT
+
+private slots:
+  void savesEachScenarioAsMaxJson();
+  void migratesLegacyScenarioList();
+  void rejectsUnsupportedMaxButtonCount();
+};
+
+void ScenarioManagerTests::savesEachScenarioAsMaxJson() {
+  QTemporaryDir directory;
+  QVERIFY(directory.isValid());
+  ScenarioManager manager(directory.path());
+
+  Scenario first;
+  first.name = QStringLiteral("Бронирование");
+  first.greetings = {QStringLiteral("Здравствуйте")};
+  first.questions = {
+      {QStringLiteral("Нужна запись?"),
+       {QStringLiteral("Да"), QStringLiteral("Нет"), QStringLiteral("Позже"),
+        QStringLiteral("Вариант 4"), QStringLiteral("Вариант 5"),
+        QStringLiteral("Вариант 6"), QStringLiteral("Вариант 7"),
+        QStringLiteral("Вариант 8")}}};
+  first.conclusions = {QStringLiteral("Спасибо")};
+  QVERIFY(manager.saveScenario(&first));
+  QVERIFY(!first.id.isEmpty());
+
+  Scenario second;
+  second.name = QStringLiteral("Поддержка");
+  QVERIFY(manager.saveScenario(&second));
+  QVERIFY(first.id != second.id);
+  QCOMPARE(QDir(directory.path())
+               .entryList({QStringLiteral("*.json")}, QDir::Files)
+               .size(),
+           2);
+
+  QFile file(
+      QDir(directory.path()).filePath(first.id + QStringLiteral(".json")));
+  QVERIFY(file.open(QIODevice::ReadOnly));
+  const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+  QCOMPARE(root.value("format").toString(), QStringLiteral("max_bot_scenario"));
+  const QJsonArray messages = root.value("max_messages").toArray();
+  QCOMPARE(messages.size(), 3);
+  const QJsonArray attachments =
+      messages.at(1).toObject().value("attachments").toArray();
+  const QJsonObject keyboard = attachments.first().toObject();
+  QCOMPARE(keyboard.value("type").toString(),
+           QStringLiteral("inline_keyboard"));
+  const QJsonArray rows =
+      keyboard.value("payload").toObject().value("buttons").toArray();
+  QCOMPARE(rows.size(), 2);
+  QCOMPARE(rows.at(0).toArray().size(), 7);
+  QCOMPARE(rows.at(1).toArray().size(), 1);
+
+  const QVector<Scenario> loaded = manager.loadScenarios();
+  QCOMPARE(loaded.size(), 2);
+  const auto loadedFirst = std::find_if(
+      loaded.cbegin(), loaded.cend(),
+      [&first](const Scenario &scenario) { return scenario.id == first.id; });
+  QVERIFY(loadedFirst != loaded.cend());
+  QCOMPARE(loadedFirst->name, first.name);
+  QCOMPARE(loadedFirst->questions.first().answers.size(), 8);
+}
+
+void ScenarioManagerTests::migratesLegacyScenarioList() {
+  QTemporaryDir directory;
+  QVERIFY(directory.isValid());
+  const QString legacyPath =
+      QDir(directory.path()).filePath(QStringLiteral("scenarios.json"));
+  QJsonArray legacyScenarios;
+  legacyScenarios.append(
+      QJsonObject{{"name", QStringLiteral("Старый сценарий")},
+                  {"greetings", QJsonArray{QStringLiteral("Привет")}},
+                  {"questions", QJsonArray{}},
+                  {"conclusions", QJsonArray{}}});
+  QFile legacyFile(legacyPath);
+  QVERIFY(legacyFile.open(QIODevice::WriteOnly));
+  legacyFile.write(QJsonDocument(legacyScenarios).toJson());
+  legacyFile.close();
+
+  ScenarioManager manager(directory.path());
+  const QVector<Scenario> loaded = manager.loadScenarios();
+  QCOMPARE(loaded.size(), 1);
+  QCOMPARE(loaded.first().name, QStringLiteral("Старый сценарий"));
+  QVERIFY(!QFile::exists(legacyPath));
+  QCOMPARE(QDir(directory.path())
+               .entryList({QStringLiteral("*.json")}, QDir::Files)
+               .size(),
+           1);
+}
+
+void ScenarioManagerTests::rejectsUnsupportedMaxButtonCount() {
+  QTemporaryDir directory;
+  QVERIFY(directory.isValid());
+  ScenarioManager manager(directory.path());
+  Scenario scenario;
+  scenario.name = QStringLiteral("Слишком много кнопок");
+  ScenarioQuestion question;
+  question.prompt = QStringLiteral("Выберите вариант");
+  for (int index = 0; index < 211; ++index)
+    question.answers.append(QStringLiteral("Вариант %1").arg(index));
+  scenario.questions.append(question);
+
+  QString error;
+  QVERIFY(!manager.saveScenario(&scenario, &error));
+  QVERIFY(error.contains(QStringLiteral("210")));
+  QCOMPARE(QDir(directory.path())
+               .entryList({QStringLiteral("*.json")}, QDir::Files)
+               .size(),
+           0);
+}
+
+QTEST_MAIN(ScenarioManagerTests)
+#include "ScenarioManagerTests.moc"
+==> './Чат Бот/test/UtilityTests.cpp' <==
+#include "BotCredentials.h"
+#include "FileManager.h"
+
+#include <QTemporaryDir>
+#include <QtTest>
+
+class UtilityTests final : public QObject {
+  Q_OBJECT
+
+private slots:
+  void fileManagerReadsAndOverwrites();
+  void validatesMaxCredentials();
+};
+
+void UtilityTests::fileManagerReadsAndOverwrites() {
+  QTemporaryDir directory;
+  QVERIFY(directory.isValid());
+
+  const std::string path =
+      (directory.path() + QStringLiteral("/lines.txt")).toUtf8().toStdString();
+  FileManager manager;
+  manager.writeFile(path, {"first", "second"});
+  QCOMPARE(manager.readFile(path),
+           (std::vector<std::string>{"first", "second"}));
+  QCOMPARE(manager.readFile(path + ".missing"), std::vector<std::string>{});
+
+  manager.writeFile(path, {"replacement"});
+  QCOMPARE(manager.readFile(path), std::vector<std::string>{"replacement"});
+}
+
+void UtilityTests::validatesMaxCredentials() {
+  BotCredentials credentials;
+  QString error;
+  QVERIFY(parseBotCredentials(QStringLiteral(" token "), QStringLiteral(" 42 "),
+                              &credentials, &error));
+  QCOMPARE(credentials.token, QStringLiteral("token"));
+  QCOMPARE(credentials.chatId, qint64(42));
+
+  QVERIFY(!parseBotCredentials(QString(), QStringLiteral("42"), &credentials,
+                               &error));
+  QVERIFY(!error.isEmpty());
+  QVERIFY(!parseBotCredentials(QStringLiteral("token"), QStringLiteral("-1"),
+                               &credentials, &error));
+}
+
+QTEST_APPLESS_MAIN(UtilityTests)
+#include "UtilityTests.moc"
+==> './Чат Бот/test/ScenarioEditorTests.cpp' <==
+#include "UiScenario.h"
+
+#include <QGroupBox>
+#include <QPushButton>
+#include <QtTest>
+
+class ScenarioEditorTests final : public QObject {
+  Q_OBJECT
+
+private slots:
+  void preservesDynamicallyAddedQuestions();
+};
+
+void ScenarioEditorTests::preservesDynamicallyAddedQuestions() {
+  Scenario savedScenario;
+  bool wasSaved = false;
+  ScenarioEditorWidget editor(
+      {},
+      [&savedScenario, &wasSaved](Scenario scenario) {
+        savedScenario = std::move(scenario);
+        wasSaved = true;
+      },
+      [] {});
+
+  QPushButton *addQuestion = nullptr;
+  for (QPushButton *button : editor.findChildren<QPushButton *>()) {
+    if (button->text() == QStringLiteral("+ Добавить вопрос")) {
+      addQuestion = button;
+      break;
+    }
+  }
+  QVERIFY(addQuestion);
+
+  for (int index = 0; index < 12; ++index)
+    addQuestion->click();
+
+  const QList<QGroupBox *> questionGroups =
+      editor.findChildren<QGroupBox *>("scenarioQuestion");
+  QCOMPARE(questionGroups.size(), 12);
+  for (int index = 0; index < questionGroups.size(); ++index) {
+    const QList<QLineEdit *> prompts =
+        questionGroups.at(index)->findChildren<QLineEdit *>("questionPrompt");
+    QCOMPARE(prompts.size(), 1);
+    prompts.first()->setText(QStringLiteral("Вопрос %1").arg(index + 1));
+  }
+
+  QPushButton *addAnswer = nullptr;
+  for (QPushButton *button :
+       questionGroups.first()->findChildren<QPushButton *>()) {
+    if (button->text() == QStringLiteral("+ Добавить вариант ответа")) {
+      addAnswer = button;
+      break;
+    }
+  }
+  QVERIFY(addAnswer);
+  addAnswer->click();
+
+  const QList<QLineEdit *> firstAnswers =
+      questionGroups.first()->findChildren<QLineEdit *>("answerOption");
+  QCOMPARE(firstAnswers.size(), 2);
+  firstAnswers.at(0)->setText(QStringLiteral("Да"));
+  firstAnswers.at(1)->setText(QStringLiteral("Нет"));
+
+  QPushButton *saveButton = nullptr;
+  for (QPushButton *button : editor.findChildren<QPushButton *>()) {
+    if (button->text() == QStringLiteral("Сохранить сценарий")) {
+      saveButton = button;
+      break;
+    }
+  }
+  QVERIFY(saveButton);
+  saveButton->click();
+
+  QVERIFY(wasSaved);
+  QCOMPARE(savedScenario.questions.size(), 12);
+  QCOMPARE(savedScenario.questions.first().answers.size(), 2);
+  QCOMPARE(savedScenario.questions.last().answers.size(), 0);
+}
+
+QTEST_MAIN(ScenarioEditorTests)
+#include "ScenarioEditorTests.moc"
+==> './Чат Бот/scr/certs/russian_trusted_root_ca.pem' <==
+-----BEGIN CERTIFICATE-----
+MIIFwjCCA6qgAwIBAgICEAAwDQYJKoZIhvcNAQELBQAwcDELMAkGA1UEBhMCUlUx
+PzA9BgNVBAoMNlRoZSBNaW5pc3RyeSBvZiBEaWdpdGFsIERldmVsb3BtZW50IGFu
+ZCBDb21tdW5pY2F0aW9uczEgMB4GA1UEAwwXUnVzc2lhbiBUcnVzdGVkIFJvb3Qg
+Q0EwHhcNMjIwMzAxMjEwNDE1WhcNMzIwMjI3MjEwNDE1WjBwMQswCQYDVQQGEwJS
+VTE/MD0GA1UECgw2VGhlIE1pbmlzdHJ5IG9mIERpZ2l0YWwgRGV2ZWxvcG1lbnQg
+YW5kIENvbW11bmljYXRpb25zMSAwHgYDVQQDDBdSdXNzaWFuIFRydXN0ZWQgUm9v
+dCBDQTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAMfFOZ8pUAL3+r2n
+qqE0Zp52selXsKGFYoG0GM5bwz1bSFtCt+AZQMhkWQheI3poZAToYJu69pHLKS6Q
+XBiwBC1cvzYmUYKMYZC7jE5YhEU2bSL0mX7NaMxMDmH2/NwuOVRj8OImVa5s1F4U
+zn4Kv3PFlDBjjSjXKVY9kmjUBsXQrIHeaqmUIsPIlNWUnimXS0I0abExqkbdrXbX
+YwCOXhOO2pDUx3ckmJlCMUGacUTnylyQW2VsJIyIGA8V0xzdaeUXg0VZ6ZmNUr5Y
+Ber/EAOLPb8NYpsAhJe2mXjMB/J9HNsoFMBFJ0lLOT/+dQvjbdRZoOT8eqJpWnVD
+U+QL/qEZnz57N88OWM3rabJkRNdU/Z7x5SFIM9FrqtN8xewsiBWBI0K6XFuOBOTD
+4V08o4TzJ8+Ccq5XlCUW2L48pZNCYuBDfBh7FxkB7qDgGDiaftEkZZfApRg2E+M9
+G8wkNKTPLDc4wH0FDTijhgxR3Y4PiS1HL2Zhw7bD3CbslmEGgfnnZojNkJtcLeBH
+BLa52/dSwNU4WWLubaYSiAmA9IUMX1/RpfpxOxd4Ykmhz97oFbUaDJFipIggx5sX
+ePAlkTdWnv+RWBxlJwMQ25oEHmRguNYf4Zr/Rxr9cS93Y+mdXIZaBEE0KS2iLRqa
+OiWBki9IMQU4phqPOBAaG7A+eP8PAgMBAAGjZjBkMB0GA1UdDgQWBBTh0YHlzlpf
+BKrS6badZrHF+qwshzAfBgNVHSMEGDAWgBTh0YHlzlpfBKrS6badZrHF+qwshzAS
+BgNVHRMBAf8ECDAGAQH/AgEEMA4GA1UdDwEB/wQEAwIBhjANBgkqhkiG9w0BAQsF
+AAOCAgEAALIY1wkilt/urfEVM5vKzr6utOeDWCUczmWX/RX4ljpRdgF+5fAIS4vH
+tmXkqpSCOVeWUrJV9QvZn6L227ZwuE15cWi8DCDal3Ue90WgAJJZMfTshN4OI8cq
+W9E4EG9wglbEtMnObHlms8F3CHmrw3k6KmUkWGoa+/ENmcVl68u/cMRl1JbW2bM+
+/3A+SAg2c6iPDlehczKx2oa95QW0SkPPWGuNA/CE8CpyANIhu9XFrj3RQ3EqeRcS
+AQQod1RNuHpfETLU/A2gMmvn/w/sx7TB3W5BPs6rprOA37tutPq9u6FTZOcG1Oqj
+C/B7yTqgI7rbyvox7DEXoX7rIiEqyNNUguTk/u3SZ4VXE2kmxdmSh3TQvybfbnXV
+4JbCZVaqiZraqc7oZMnRoWrXRG3ztbnbes/9qhRGI7PqXqeKJBztxRTEVj8ONs1d
+WN5szTwaPIvhkhO3CO5ErU2rVdUr89wKpNXbBODFKRtgxUT70YpmJ46VVaqdAhOZ
+D9EUUn4YaeLaS8AjSF/h7UkjOibNc4qVDiPP+rkehFWM66PVnP1Msh93tc+taIfC
+EYVMxjh8zNbFuoc7fzvvrFILLe7ifvEIUqSVIC/AzplM/Jxw7buXFeGP1qVCBEHq
+391d/9RAfaZ12zkwFsl+IKwE/OZxW8AHa9i1p4GO0YSNuczzEm4=
+-----END CERTIFICATE-----
+==> './Чат Бот/scr/certs/russian_trusted_sub_ca.pem' <==
+-----BEGIN CERTIFICATE-----
+MIIHQjCCBSqgAwIBAgICEAIwDQYJKoZIhvcNAQELBQAwcDELMAkGA1UEBhMCUlUx
+PzA9BgNVBAoMNlRoZSBNaW5pc3RyeSBvZiBEaWdpdGFsIERldmVsb3BtZW50IGFu
+ZCBDb21tdW5pY2F0aW9uczEgMB4GA1UEAwwXUnVzc2lhbiBUcnVzdGVkIFJvb3Qg
+Q0EwHhcNMjIwMzAyMTEyNTE5WhcNMjcwMzA2MTEyNTE5WjBvMQswCQYDVQQGEwJS
+VTE/MD0GA1UECgw2VGhlIE1pbmlzdHJ5IG9mIERpZ2l0YWwgRGV2ZWxvcG1lbnQg
+YW5kIENvbW11bmljYXRpb25zMR8wHQYDVQQDDBZSdXNzaWFuIFRydXN0ZWQgU3Vi
+IENBMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA9YPqBKOk19NFymrE
+wehzrhBEgT2atLezpduB24mQ7CiOa/HVpFCDRZzdxqlh8drku408/tTmWzlNH/br
+HuQhZ/miWKOf35lpKzjyBd6TPM23uAfJvEOQ2/dnKGGJbsUo1/udKSvxQwVHpVv3
+S80OlluKfhWPDEXQpgyFqIzPoxIQTLZ0deirZwMVHarZ5u8HqHetRuAtmO2ZDGQn
+vVOJYAjls+Hiueq7Lj7Oce7CQsTwVZeP+XQx28PAaEZ3y6sQEt6rL06ddpSdoTMp
+BnCqTbxW+eWMyjkIn6t9GBtUV45yB1EkHNnj2Ex4GwCiN9T84QQjKSr+8f0psGrZ
+vPbCbQAwNFJjisLixnjlGPLKa5vOmNwIh/LAyUW5DjpkCx004LPDuqPpFsKXNKpa
+L2Dm6uc0x4Jo5m+gUTVORB6hOSzWnWDj2GWfomLzzyjG81DRGFBpco/O93zecsIN
+3SL2Ysjpq1zdoS01CMYxie//9zWvYwzI25/OZigtnpCIrcd2j1Y6dMUFQAzAtHE+
+qsXflSL8HIS+IJEFIQobLlYhHkoE3avgNx5jlu+OLYe0dF0Ykx1PGNjbwqvTX37R
+Cn32NMjlotW2QcGEZhDKj+3urZizp5xdTPZitA+aEjZM/Ni71VOdiOP0igbw6asZ
+2fxdozZ1TnSSYNYvNATwthNmZysCAwEAAaOCAeUwggHhMBIGA1UdEwEB/wQIMAYB
+Af8CAQAwDgYDVR0PAQH/BAQDAgGGMB0GA1UdDgQWBBTR4XENCy2BTm6KSo9MI7NM
+XqtpCzAfBgNVHSMEGDAWgBTh0YHlzlpfBKrS6badZrHF+qwshzCBxwYIKwYBBQUH
+AQEEgbowgbcwOwYIKwYBBQUHMAKGL2h0dHA6Ly9yb3N0ZWxlY29tLnJ1L2NkcC9y
+b290Y2Ffc3NsX3JzYTIwMjIuY3J0MDsGCCsGAQUFBzAChi9odHRwOi8vY29tcGFu
+eS5ydC5ydS9jZHAvcm9vdGNhX3NzbF9yc2EyMDIyLmNydDA7BggrBgEFBQcwAoYv
+aHR0cDovL3JlZXN0ci1wa2kucnUvY2RwL3Jvb3RjYV9zc2xfcnNhMjAyMi5jcnQw
+gbAGA1UdHwSBqDCBpTA1oDOgMYYvaHR0cDovL3Jvc3RlbGVjb20ucnUvY2RwL3Jv
+b3RjYV9zc2xfcnNhMjAyMi5jcmwwNaAzoDGGL2h0dHA6Ly9jb21wYW55LnJ0LnJ1
+L2NkcC9yb290Y2Ffc3NsX3JzYTIwMjIuY3JsMDWgM6Axhi9odHRwOi8vcmVlc3Ry
+LXBraS5ydS9jZHAvcm9vdGNhX3NzbF9yc2EyMDIyLmNybDANBgkqhkiG9w0BAQsF
+AAOCAgEARBVzZls79AdiSCpar15dA5Hr/rrT4WbrOfzlpI+xrLeRPrUG6eUWIW4v
+Sui1yx3iqGLCjPcKb+HOTwoRMbI6ytP/ndp3TlYua2advYBEhSvjs+4vDZNwXr/D
+anbwIWdurZmViQRBDFebpkvnIvru/RpWud/5r624Wp8voZMRtj/cm6aI9LtvBfT9
+cfzhOaexI/99c14dyiuk1+6QhdwKaCRTc1mdfNQmnfWNRbfWhWBlK3h4GGE9JK33
+Gk8ZS8DMrkdAh0xby4xAQ/mSWAfWrBmfzlOqGyoB1U47WTOeqNbWkkoAP2ys94+s
+Jg4NTkiDVtXRF6nr6fYi0bSOvOFg0IQrMXO2Y8gyg9ARdPJwKtvWX8VPADCYMiWH
+h4n8bZokIrImVKLDQKHY4jCsND2HHdJfnrdL2YJw1qFskNO4cSNmZydw0Wkgjv9k
+F+KxqrDKlB8MZu2Hclph6v/CZ0fQ9YuE8/lsHZ0Qc2HyiSMnvjgK5fDc3TD4fa8F
+E8gMNurM+kV8PT8LNIM+4Zs+LKEV8nqRWBaxkIVJGekkVKO8xDBOG/aN62AZKHOe
+GcyIdu7yNMMRihGVZCYr8rYiJoKiOzDqOkPkLOPdhtVlgnhowzHDxMHND/E2WA5p
+ZHuNM/m0TXt2wTTPL7JH2YC0gPz/BvvSzjksgzU5rLbRyUKQkgU=
+-----END CERTIFICATE-----
+==> './Чат Бот/scr/certs.qrc' <==
+<RCC>
+    <qresource prefix="/certs">
+        <file>certs/russian_trusted_root_ca.pem</file>
+        <file>certs/russian_trusted_sub_ca.pem</file>
+    </qresource>
+</RCC>
+
+==> './Чат Бот/scr/BotRunner.cpp' <==
+#include "../include/BotRunner.h"
+
+#include <QDebug>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonDocument>  
+#include <QTimer>
+#include <memory>
+
+BotRunner::BotRunner(QObject *parent) : QObject(parent), http_(this) {}
+
+bool BotRunner::start(const QString &token, qint64 adminChatId,
+                      const Scenario &scenario, QString *error) {
+  if (token.trimmed().isEmpty()) {
+    if (error)
+      *error = QStringLiteral("Нужен токен MAX");
+    return false;
+  }
+  if (running_)
+    stop();
+
+  token_ = token.trimmed();
+  adminChatId_ = adminChatId;
+  scenario_ = scenario;
+  running_ = true;
+  hasMarker_ = false;
+  isPolling_ = false;
+  lastUpdateId_ = -1;
+  marker_ = 0;
+  sessions_.clear();
+  // === РЕГИСТРАЦИЯ КОМАНД ===
+
+  QJsonArray commands;
+
+  QJsonObject startCmd;
+  startCmd.insert("name", "start");
+  startCmd.insert("description", "Запустить опрос заново");
+  commands.append(startCmd);
+
+  QJsonObject helpCmd;
+  helpCmd.insert("name", "help");
+  helpCmd.insert("description", "Показать справку");
+  commands.append(helpCmd);
+
+  QJsonObject myIdCmd;
+  myIdCmd.insert("name", "myid");
+  myIdCmd.insert("description", "Узнать ваш ID чата для настроек");
+  commands.append(myIdCmd);
+
+  http_.setBotCommands(token_, commands, [](bool ok, QJsonObject, QString err) {
+    if (!ok)
+      qDebug() << "Не удалось зарегистрировать команды:" << err;
+    else
+      qDebug() << "Команды успешно зарегистрированы в MAX";
+  });
+
+  emit statusChanged(QStringLiteral("Бот запущен. Ожидание пользователей..."));
+  beginPolling();
+  return true;
+}
+
+void BotRunner::stop() {
+  if (!running_)
+    return;
+  running_ = false;
+  isPolling_ = false;
+  http_.cancelPendingRequests();
+  emit statusChanged(QStringLiteral("Бот остановлен вручную"));
+  emit stopped();
+}
+
+bool BotRunner::isRunning() const { return running_; }
+
+// --- Очистка чата ---
+void BotRunner::clearChat(qint64 chatId, std::function<void()> onFinished) {
+  http_.getMessages(
+      token_, chatId,
+      [this, chatId, onFinished](bool success, QJsonObject response, QString) {
+        if (!running_)
+          return;
+        if (!success) {
+          onFinished();
+          return;
+        }
+
+        QJsonArray messages = response.value("messages").toArray();
+        if (messages.isEmpty()) {
+          onFinished();
+          return;
+        }
+
+        auto pendingDeletes = std::make_shared<int>(messages.size());
+        auto finishedFlag = std::make_shared<bool>(false);
+
+        for (const QJsonValue &val : messages) {
+          QString msgId =
+              val.toObject().value("body").toObject().value("mid").toString();
+          if (msgId.isEmpty()) {
+            (*pendingDeletes)--;
+            if (*pendingDeletes == 0 && !(*finishedFlag)) {
+              *finishedFlag = true;
+              onFinished();
+            }
+            continue;
+          }
+
+          http_.deleteMessage(
+              token_, chatId, msgId,
+              [this, pendingDeletes, onFinished,
+               finishedFlag](bool, QJsonObject, QString) {
+                (*pendingDeletes)--;
+                if (*pendingDeletes == 0 && !(*finishedFlag) && running_) {
+                  *finishedFlag = true;
+                  QTimer::singleShot(200, this,
+                                     [onFinished]() { onFinished(); });
+                }
+              });
+        }
+      });
+}
+
+// --- Приветствие ---
+void BotRunner::sendGreeting(qint64 chatId, qsizetype index) {
+  if (!running_)
+    return;
+
+  if (index >= scenario_.greetings.size()) {
+    sessions_[chatId].currentQuestion = -1;
+    sessions_[chatId].isProcessing = false;
+    emit statusChanged(
+        QStringLiteral("Ожидание нажатия кнопки «Начать опрос»"));
+    return;
+  }
+
+  const QString text = scenario_.greetings.at(index).trimmed();
+  if (text.isEmpty()) {
+    sendGreeting(chatId, index + 1);
+    return;
+  }
+
+  QJsonObject message{{"text", text}};
+  // В sendGreeting, там где добавляется кнопка "Начать опрос":
+  if (index + 1 == scenario_.greetings.size()) {
+    QJsonArray rows;
+
+    // Кнопка 1: Начать опрос
+    QJsonObject startButton{{"type", "callback"},
+                            {"text", QStringLiteral("▶ Начать опрос")},
+                            {"payload", QStringLiteral("start")}};
+    rows.append(QJsonArray{startButton});
+
+    // Кнопка 2: Помощь (если хочешь)
+    QJsonObject helpButton{{"type", "callback"},
+                           {"text", QStringLiteral("❓ Помощь")},
+                           {"payload", QStringLiteral("help")}};
+    rows.append(QJsonArray{helpButton});
+
+    message.insert(
+        "attachments",
+        QJsonArray{QJsonObject{{"type", "inline_keyboard"},
+                               {"payload", QJsonObject{{"buttons", rows}}}}});
+  }
+
+  http_.sendMessage(
+      token_, chatId, message,
+      [this, chatId, index](bool success, QJsonObject, QString error) {
+        if (!running_)
+          return;
+        if (!success) {
+          emit errorOccurred("Ошибка отправки приветствия: " + error);
+          return;
+        }
+        QTimer::singleShot(550, this, [this, chatId, index] {
+          sendGreeting(chatId, index + 1);
+        });
+      });
+}
+
+// --- Вопросы ---
+void BotRunner::sendQuestion(qint64 chatId, qsizetype index) {
+  if (!running_)
+    return;
+  if (index >= scenario_.questions.size()) {
+    sendConclusion(chatId, 0);
+    return;
+  }
+
+  sessions_[chatId].isProcessing = true;
+  const ScenarioQuestion &question = scenario_.questions.at(index);
+  QJsonObject message{{"text", question.prompt}};
+
+  if (!question.answers.isEmpty()) {
+    QJsonArray rows;
+    for (qsizetype answerIndex = 0; answerIndex < question.answers.size();
+         ++answerIndex) {
+      const QString payload = QStringLiteral("%1:%2:%3")
+                                  .arg(scenario_.id)
+                                  .arg(index)
+                                  .arg(answerIndex);
+      rows.append(
+          QJsonArray{QJsonObject{{"type", "callback"},
+                                 {"text", question.answers.at(answerIndex)},
+                                 {"payload", payload}}});
+    }
+    message.insert(
+        "attachments",
+        QJsonArray{QJsonObject{{"type", "inline_keyboard"},
+                               {"payload", QJsonObject{{"buttons", rows}}}}});
+  }
+
+  http_.sendMessage(
+      token_, chatId, message,
+      [this, chatId, index](bool success, QJsonObject, QString error) {
+        if (!running_)
+          return;
+        if (!success) {
+          emit errorOccurred("Ошибка отправки вопроса: " + error);
+          return;
+        }
+
+        sessions_[chatId].currentQuestion = index;
+        sessions_[chatId].isProcessing = false;
+        emit statusChanged(
+            QStringLiteral("Пользователь %1 отвечает на вопрос %2")
+                .arg(chatId)
+                .arg(index + 1));
+      });
+}
+
+// --- Заключение ---
+void BotRunner::sendConclusion(qint64 chatId, qsizetype index) {
+  if (!running_)
+    return;
+  if (index >= scenario_.conclusions.size()) {
+    sessions_[chatId].currentQuestion = -1;
+    sessions_[chatId].isProcessing = false;
+
+    if (adminChatId_ > 0) {
+      const QString userName = sessions_[chatId].userName.isEmpty()
+                                   ? QStringLiteral("Неизвестный")
+                                   : sessions_[chatId].userName;
+      const int correct = sessions_[chatId].correctAnswersCount;
+      const int total = scenario_.questions.size();
+
+      QString report = QStringLiteral("📊 **Новый результат опроса**\n\n"
+                                      "👤 Пользователь: %1\n"
+                                      "✅ Правильных ответов: %2 из %3")
+                           .arg(userName)
+                           .arg(correct)
+                           .arg(total);
+
+      http_.sendMessage(token_, adminChatId_, {{"text", report}},
+                        [](bool success, QJsonObject, QString err) {
+                          if (!success)
+                            qDebug()
+                                << "Не удалось отправить отчет админу:" << err;
+                        });
+    }
+
+    emit statusChanged(
+        QStringLiteral("Сценарий для чата %1 завершён.").arg(chatId));
+    return;
+  }
+
+  QString text = scenario_.conclusions.at(index).trimmed();
+  // Добавляем результаты в последнее сообщение заключения
+  if (index + 1 == scenario_.conclusions.size()) {
+    if (!text.isEmpty())
+      text += QStringLiteral("\n\n");
+    text += QStringLiteral("Правильных ответов — %1 из %2")
+                .arg(sessions_[chatId].correctAnswersCount)
+                .arg(scenario_.questions.size());
+  }
+
+  if (text.isEmpty()) {
+    sendConclusion(chatId, index + 1);
+    return;
+  }
+
+  http_.sendMessage(
+      token_, chatId, {{"text", text}},
+      [this, chatId, index](bool success, QJsonObject, QString error) {
+        if (!running_)
+          return;
+        if (!success) {
+          emit errorOccurred("Ошибка отправки заключения: " + error);
+          return;
+        }
+        QTimer::singleShot(550, this, [this, chatId, index] {
+          sendConclusion(chatId, index + 1);
+        });
+      });
+}
+
+// --- Опрос ---
+void BotRunner::beginPolling() {
+  if (!running_ || isPolling_)
+    return;
+  isPolling_ = true;
+
+  http_.getUpdates(
+      token_, hasMarker_, marker_,
+      [this](bool success, QJsonObject response, QString error) {
+        isPolling_ = false;
+        if (!running_)
+          return;
+
+        if (!success) {
+          qDebug() << "Переподключение (ожидание новых сообщений)... Ошибка:"
+                   << error;
+          QTimer::singleShot(500, this, [this]() { beginPolling(); });
+          return;
+        }
+
+        if (response.value("marker").isDouble()) {
+          marker_ = static_cast<qint64>(response.value("marker").toDouble());
+          hasMarker_ = true;
+        }
+
+        QJsonArray updates = response.value("updates").toArray();
+        if (!updates.isEmpty()) {
+          qDebug() << "Получено обновлений:" << updates.size();
+        }
+
+        for (const QJsonValue &value : updates) {
+          qDebug()
+              << "Update JSON:"
+              << QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact);
+          processUpdate(value.toObject());
+          if (!running_)
+            return;
+        }
+
+        beginPolling();
+      });
+}
+
+void BotRunner::processUpdate(const QJsonObject &update) {
+  qint64 updateId = static_cast<qint64>(update.value("update_id").toDouble());
+  if (updateId > 0) {
+    if (updateId <= lastUpdateId_) return;
+    lastUpdateId_ = updateId;
+  }
+
+  const QString updateType = update.value("update_type").toString();
+  qDebug() << "Получено обновление типа:" << updateType;
+
+  // ================== CALLBACK (нажатие кнопок) ==================
+  if (updateType == QStringLiteral("message_callback")) {
+    const QJsonObject callback = update.value("callback").toObject();
+    const QString callbackId = callback.value("callback_id").toString();
+    const QString payload = callback.value("payload").toString();
+
+    const QJsonObject message = update.value("message").toObject();
+    const qint64 chatId = static_cast<qint64>(
+        message.value("recipient").toObject().value("chat_id").toDouble());
+
+    // --- НАДЕЖНОЕ ИЗВЛЕЧЕНИЕ ИМЕНИ ---
+    // В MAX имя может быть в callback.user или в message.sender
+    QJsonObject userObj = callback.value("user").toObject();
+    if (userObj.isEmpty()) {
+        userObj = message.value("sender").toObject();
+    }
+    
+    QString userName = userObj.value("name").toString();
+    if (userName.isEmpty()) {
+        userName = userObj.value("first_name").toString();
+    }
+    if (userName.isEmpty()) {
+        userName = QStringLiteral("Неизвестный");
+    }
+
+    qDebug() << "Callback: chatId=" << chatId << " payload=" << payload << " user=" << userName;
+
+    // 1. Обязательно отвечаем на callback, чтобы убрать "часики"
+    http_.answerCallback(token_, callbackId, QStringLiteral("✓"),
+        [](bool ok, QJsonObject, QString err) {
+          if (!ok) qDebug() << "answerCallback error:" << err;
+        });
+
+    if (chatId <= 0) return;
+    if (!sessions_.contains(chatId)) sessions_[chatId] = UserSession();
+    auto &session = sessions_[chatId];
+    session.userName = userName; // СОХРАНЯЕМ ИМЯ В СЕССИЮ
+
+    // 2. Кнопка "Начать опрос" — СРАЗУ ПЕРЕХОДИМ К ВОПРОСАМ
+    if (payload == QStringLiteral("start")) {
+      if (session.currentQuestion < 0 && !session.isProcessing) {
+        session.isProcessing = true;
+        session.correctAnswersCount = 0;
+        emit statusChanged(QStringLiteral("Начало опроса для %1").arg(chatId));
+        sendQuestion(chatId, 0);
+      }
+      return;
+    }
+
+    // 3. Кнопка "Помощь"
+    if (payload == QStringLiteral("help")) {
+      QJsonObject helpMsg;
+      helpMsg.insert("text", QStringLiteral("Этот бот проводит опрос. Нажмите «Начать опрос», чтобы приступить."));
+      http_.sendMessage(token_, chatId, helpMsg, [](bool, QJsonObject, QString){});
+      return;
+    }
+
+    // 4. Кнопки с ответами (payload = "scenarioId:questionIndex:answerIndex")
+    if (payload.contains(':') && !session.isProcessing) {
+      const QStringList parts = payload.split(':');
+      if (parts.size() < 3) return;
+      const int questionIndex = parts.at(1).toInt();
+      const int answerIndex = parts.at(2).toInt();
+
+      if (questionIndex != session.currentQuestion) return;
+      if (questionIndex < 0 || questionIndex >= scenario_.questions.size()) return;
+
+      const ScenarioQuestion &q = scenario_.questions.at(questionIndex);
+      if (q.correctAnswerIndex == answerIndex) {
+        session.correctAnswersCount++;
+      }
+
+      session.currentQuestion = -1;
+      session.isProcessing = true;
+      sendQuestion(chatId, questionIndex + 1);
+    }
+    return;
+  }
+
+  // ================== НОВОЕ СООБЩЕНИЕ (/start, /myid) ==================
+  if (updateType == QStringLiteral("message_created")) {
+    const QJsonObject message = update.value("message").toObject();
+    const qint64 chatId = static_cast<qint64>(message.value("recipient").toObject().value("chat_id").toDouble());
+    
+    // Извлекаем ID пользователя и его имя
+    const QJsonObject sender = message.value("sender").toObject();
+    const qint64 userId = static_cast<qint64>(sender.value("user_id").toDouble());
+    
+    QString userName = sender.value("name").toString();
+    if (userName.isEmpty()) {
+        userName = sender.value("first_name").toString();
+    }
+    if (userName.isEmpty()) {
+        userName = QStringLiteral("Неизвестный");
+    }
+
+    const QString text = message.value("body").toObject().value("text").toString().trimmed().toLower();
+
+    qDebug() << "Текстовое сообщение от" << chatId << "(" << userName << "):" << text;
+
+    if (chatId <= 0) return;
+
+    // --- КОМАНДА /myid ---
+    if (text == QStringLiteral("/myid")) {
+      QString reply = QStringLiteral("🆔 Ваши идентификаторы:\n\n"
+                                     "ID чата (chat_id): `%1`\n"
+                                     "ID пользователя (user_id): `%2`\n\n"
+                                     "Скопируйте ID чата и вставьте его в настройках программы.")
+                          .arg(chatId).arg(userId);
+      http_.sendMessage(token_, chatId, {{"text", reply}}, [](bool, QJsonObject, QString){});
+      return;
+    }
+
+    // --- КОМАНДА /start ---
+    if (text == QStringLiteral("начать") || text == QStringLiteral("/start")) {
+      if (!sessions_.contains(chatId)) sessions_[chatId] = UserSession();
+      auto &session = sessions_[chatId];
+      session.userName = userName; // СОХРАНЯЕМ ИМЯ В СЕССИЮ
+
+      if (session.isProcessing || session.currentQuestion >= 0) {
+        qDebug() << "Сессия уже активна, /start проигнорирован";
+        return;
+      }
+
+      qDebug() << "Запуск сценария для чата" << chatId;
+      session.isProcessing = true;
+      session.correctAnswersCount = 0;
+      emit statusChanged(QStringLiteral("Новый запуск сценария для %1").arg(chatId));
+
+      clearChat(chatId, [this, chatId]() {
+        if (!sessions_.contains(chatId)) return;
+        qDebug() << "Чат очищен, отправляем приветствие для" << chatId;
+        sessions_[chatId].isProcessing = false;
+        sendGreeting(chatId, 0);
+      });
+    }
+  }
+}
+==> './Чат Бот/scr/HttpClient.cpp' <==
+#include "../include/HttpClient.h"
+
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
+#include <QUrlQuery>
+#include <QSslConfiguration>
+#include <QSslCertificate>
+
+namespace {
+const QUrl apiBaseUrl(QStringLiteral("https://platform-api2.max.ru"));
+}
+
+HttpClient::HttpClient(QObject *parent)
+    : QObject(parent), network_(new QNetworkAccessManager(this)) {
+  QSslConfiguration sslConfig = QSslConfiguration::defaultConfiguration();
+  sslConfig.addCaCertificates(QSslCertificate::fromPath(
+      QStringLiteral(":/certs/certs/russian_trusted_root_ca.pem")));
+  sslConfig.addCaCertificates(QSslCertificate::fromPath(
+      QStringLiteral(":/certs/certs/russian_trusted_sub_ca.pem")));
+  QSslConfiguration::setDefaultConfiguration(sslConfig);
+}
+
+void HttpClient::getChatId(const QString &token, ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/updates"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("limit"), QStringLiteral("10"));
+  url.setQuery(query);
+  // forceClose = false, чтобы не рвать соединение зря
+  sendRequest(QStringLiteral("GET"), url, {}, token, std::move(handler), false);
+}
+
+void HttpClient::sendMessage(const QString &token, qint64 chatId,
+                             const QJsonObject &message, ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/messages"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("chat_id"), QString::number(chatId));
+  url.setQuery(query);
+  sendRequest(QStringLiteral("POST"), url,
+              QJsonDocument(message).toJson(QJsonDocument::Compact), token,
+              std::move(handler), false);
+}
+
+void HttpClient::getUpdates(const QString &token, bool hasMarker, qint64 marker,
+                            ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/updates"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("timeout"), QStringLiteral("30"));
+  query.addQueryItem(QStringLiteral("limit"), QStringLiteral("100"));
+  
+  // УБРАНЫ ПАРАМЕТРЫ types, чтобы приходили ВСЕ обновления (включая message_created)
+  
+  if (hasMarker)
+    query.addQueryItem(QStringLiteral("marker"), QString::number(marker));
+  url.setQuery(query);
+  
+  // forceClose = TRUE только для Long Polling, чтобы избежать ошибок HTTP/2
+  sendRequest(QStringLiteral("GET"), url, {}, token, std::move(handler), true);
+}
+
+void HttpClient::answerCallback(const QString &token, const QString &callbackId,
+                                const QString &notification,
+                                ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/answers"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("callback_id"), callbackId);
+  url.setQuery(query);
+
+  QJsonObject payload;
+  payload.insert("notification", notification.isEmpty() ? "✓" : notification);
+
+  sendRequest(QStringLiteral("POST"), url,
+              QJsonDocument(payload).toJson(QJsonDocument::Compact), token,
+              std::move(handler), false);
+}
+
+void HttpClient::getMessages(const QString &token, qint64 chatId,
+                             ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/messages"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("chat_id"), QString::number(chatId));
+  query.addQueryItem(QStringLiteral("count"), QStringLiteral("100"));
+  url.setQuery(query);
+  sendRequest(QStringLiteral("GET"), url, {}, token, std::move(handler), false);
+}
+
+void HttpClient::deleteMessage(const QString &token, qint64 chatId,
+                               const QString &messageId, ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/messages"));
+  QUrlQuery query;
+  query.addQueryItem(QStringLiteral("chat_id"), QString::number(chatId));
+  query.addQueryItem(QStringLiteral("message_id"), messageId);
+  url.setQuery(query);
+
+  QNetworkRequest request(url);
+  request.setRawHeader("Authorization", token.toUtf8());
+  request.setHeader(QNetworkRequest::ContentTypeHeader,
+                    QStringLiteral("application/json"));
+  request.setTransferTimeout(100000);
+  
+  request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+  // БЕЗ Connection: close, чтобы не тратить время на новое TLS-рукопожатие
+
+  QNetworkReply *reply = network_->deleteResource(request);
+  QObject::connect(
+      reply, &QNetworkReply::finished, this,
+      [reply, handler = std::move(handler)]() mutable {
+        const QByteArray responseBody = reply->readAll();
+        const int statusCode =
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError networkError = reply->error();
+        const QString networkErrorText = reply->errorString();
+        reply->deleteLater();
+
+        QJsonParseError parseError;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(responseBody, &parseError);
+        const QJsonObject response = document.object();
+        const bool apiRejected =
+            response.contains(QStringLiteral("success")) &&
+            !response.value(QStringLiteral("success")).toBool();
+        const bool success = networkError == QNetworkReply::NoError &&
+                             statusCode >= 200 && statusCode < 300 &&
+                             !apiRejected;
+
+        QString error;
+        if (!success) {
+          error = response.value(QStringLiteral("message")).toString();
+          if (error.isEmpty())
+            error = response.value(QStringLiteral("code")).toString();
+          if (error.isEmpty() && networkError != QNetworkReply::NoError)
+            error = networkErrorText;
+          if (error.isEmpty())
+            error = QStringLiteral("MAX API вернул HTTP %1").arg(statusCode);
+        }
+        handler(success, response, error);
+      });
+}
+
+void HttpClient::cancelPendingRequests() {
+  const auto replies = network_->findChildren<QNetworkReply *>();
+  for (QNetworkReply *reply : replies)
+    reply->abort();
+}
+
+void HttpClient::sendRequest(const QString &method, const QUrl &url,
+                             const QByteArray &body, const QString &token,
+                             ReplyHandler handler, bool forceClose) {
+  QNetworkRequest request(url);
+  request.setRawHeader("Authorization", token.toUtf8());
+  request.setHeader(QNetworkRequest::ContentTypeHeader,
+                    QStringLiteral("application/json"));
+  request.setTransferTimeout(100000);
+  
+  request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+  
+  // Закрываем соединение ТОЛЬКО если forceClose == true
+  if (forceClose) {
+    request.setRawHeader("Connection", "close");
+  }
+
+  QNetworkReply *reply = nullptr;
+  if (method == QStringLiteral("GET"))
+    reply = network_->get(request);
+  else
+    reply = network_->post(request, body);
+
+  QObject::connect(
+      reply, &QNetworkReply::finished, this,
+      [reply, handler = std::move(handler)]() mutable {
+        const QByteArray responseBody = reply->readAll();
+        const int statusCode =
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError networkError = reply->error();
+        const QString networkErrorText = reply->errorString();
+        reply->deleteLater();
+
+        QJsonParseError parseError;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(responseBody, &parseError);
+        const QJsonObject response = document.object();
+        const bool apiRejected =
+            response.contains(QStringLiteral("success")) &&
+            !response.value(QStringLiteral("success")).toBool();
+        const bool success = networkError == QNetworkReply::NoError &&
+                             statusCode >= 200 && statusCode < 300 &&
+                             !apiRejected;
+
+        QString error;
+        if (!success) {
+          error = response.value(QStringLiteral("message")).toString();
+          if (error.isEmpty())
+            error = response.value(QStringLiteral("code")).toString();
+          if (error.isEmpty() && networkError != QNetworkReply::NoError)
+            error = networkErrorText;
+          if (error.isEmpty())
+            error = QStringLiteral("MAX API вернул HTTP %1").arg(statusCode);
+          if (parseError.error != QJsonParseError::NoError &&
+              networkError == QNetworkReply::NoError)
+            error += QStringLiteral(" (%1)").arg(parseError.errorString());
+        }
+        handler(success, response, error);
+      });
+}
+
+void HttpClient::setBotCommands(const QString &token, const QJsonArray &commands, ReplyHandler handler) {
+  QUrl url = apiBaseUrl;
+  url.setPath(QStringLiteral("/me/commands"));
+  
+  QJsonObject payload;
+  payload.insert("commands", commands);
+  
+  // Используем PATCH (в Qt нет прямого метода, поэтому шлём через sendRequest)
+  QNetworkRequest request(url);
+  request.setRawHeader("Authorization", token.toUtf8());
+  request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+  request.setTransferTimeout(10000);
+  request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+  
+  // Qt не имеет network_->patch(), поэтому делаем вручную
+  QNetworkReply *reply = network_->sendCustomRequest(
+      request, "PATCH", QJsonDocument(payload).toJson(QJsonDocument::Compact));
+      
+  QObject::connect(reply, &QNetworkReply::finished, this,
+      [reply, handler = std::move(handler)]() mutable {
+        const QByteArray responseBody = reply->readAll();
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError networkError = reply->error();
+        const QString networkErrorText = reply->errorString();
+        reply->deleteLater();
+
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(responseBody, &parseError);
+        const QJsonObject response = document.object();
+        const bool success = networkError == QNetworkReply::NoError &&
+                             statusCode >= 200 && statusCode < 300;
+
+        QString error;
+        if (!success) {
+          error = response.value("message").toString();
+          if (error.isEmpty()) error = networkErrorText;
+          if (error.isEmpty()) error = QStringLiteral("HTTP %1").arg(statusCode);
+        }
+        handler(success, response, error);
+      });
+}
+==> './Чат Бот/scr/BotCredentials.cpp' <==
+#include "../include/BotCredentials.h"
+
+bool parseBotCredentials(const QString &token, const QString &chatId,
+                         BotCredentials *credentials, QString *error) {
+  if (!credentials) {
+    if (error)
+      *error = QStringLiteral("Не удалось получить настройки бота");
+    return false;
+  }
+
+  bool chatIdValid = false;
+  const qint64 parsedChatId = chatId.trimmed().toLongLong(&chatIdValid);
+  if (token.trimmed().isEmpty()) {
+    if (error)
+      *error = QStringLiteral("Введите токен бота MAX");
+    return false;
+  }
+  if (!chatIdValid || parsedChatId <= 0) {
+    if (error)
+      *error = QStringLiteral("ID чата должен быть положительным числом");
+    return false;
+  }
+
+  credentials->token = token.trimmed();
+  credentials->chatId = parsedChatId;
+  return true;
+}
+
+==> './Чат Бот/scr/CMakeLists.txt' <==
+add_library(chat_bot_scenarios
+	ScenarioManager.cpp
+)
+
+target_include_directories(chat_bot_scenarios PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../include")
+target_link_libraries(chat_bot_scenarios PUBLIC Qt${QT_VERSION_MAJOR}::Core)
+
+add_executable(chat_bot
+	main.cpp
+	BotRunner.cpp
+	FileManager.cpp
+	HttpClient.cpp
+	BotCredentials.cpp
+	certs.qrc	
+	../include/BotRunner.h
+	../include/HttpClient.h
+)
+
+target_link_libraries(chat_bot PRIVATE
+	chat_bot_graphics
+	chat_bot_scenarios
+	Qt${QT_VERSION_MAJOR}::Widgets
+	Qt${QT_VERSION_MAJOR}::Network
+)
+
+if(WIN32)
+	set_target_properties(chat_bot PROPERTIES WIN32_EXECUTABLE ON)
+endif()
+
+install(TARGETS chat_bot RUNTIME DESTINATION . BUNDLE DESTINATION .)
+
+==> './Чат Бот/scr/ScenarioManager.cpp' <==
+#include "../include/ScenarioManager.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QSet>
+#include <QUuid>
+
+namespace {
+QJsonObject scenarioToJson(const Scenario &scenario) {
+  QJsonArray greetings;
+  for (const QString &message : scenario.greetings)
+    greetings.append(message);
+
+  QJsonArray questions;
+  for (const ScenarioQuestion &question : scenario.questions) {
+    QJsonArray answers;
+    for (const QString &answer : question.answers)
+      answers.append(answer);
+    // ВАЖНО: только ОДИН append на вопрос (раньше был дубль)
+    questions.append(
+        QJsonObject{{"prompt", question.prompt},
+                    {"answers", answers},
+                    {"correctAnswerIndex", question.correctAnswerIndex}});
+  }
+
+  QJsonArray conclusions;
+  for (const QString &message : scenario.conclusions)
+    conclusions.append(message);
+
+  return {{"id", scenario.id},
+          {"name", scenario.name},
+          {"greetings", greetings},
+          {"questions", questions},
+          {"conclusions", conclusions}};
+}
+
+Scenario scenarioFromJson(const QJsonObject &object) {
+  Scenario scenario;
+  scenario.id = object.value("id").toString();
+  scenario.name = object.value("name").toString();
+  for (const QJsonValue &value : object.value("greetings").toArray())
+    scenario.greetings.append(value.toString());
+
+  QSet<QString> seen;
+  for (const QJsonValue &value : object.value("questions").toArray()) {
+    const QJsonObject questionObject = value.toObject();
+    // Дедупликация на случай уже повреждённых файлов
+    const QString key = questionObject.value("prompt").toString() + "|" +
+        QString::fromUtf8(QJsonDocument(questionObject.value("answers").toArray()).toJson(QJsonDocument::Compact));
+    if (seen.contains(key)) continue;
+    seen.insert(key);
+
+    ScenarioQuestion question;
+    question.prompt = questionObject.value("prompt").toString();
+    for (const QJsonValue &answer : questionObject.value("answers").toArray())
+      question.answers.append(answer.toString());
+    question.correctAnswerIndex = questionObject.value("correctAnswerIndex").toInt(-1);
+    scenario.questions.append(question);
+  }
+
+  for (const QJsonValue &value : object.value("conclusions").toArray())
+    scenario.conclusions.append(value.toString());
+  return scenario;
+}
+
+QJsonObject maxMessage(const QString &text) { return {{"text", text}}; }
+
+QJsonArray maxMessages(const Scenario &scenario) {
+  QJsonArray messages;
+  for (const QString &greeting : scenario.greetings)
+    messages.append(maxMessage(greeting));
+
+  for (qsizetype questionIndex = 0; questionIndex < scenario.questions.size();
+       ++questionIndex) {
+    const ScenarioQuestion &question = scenario.questions.at(questionIndex);
+    QJsonObject message = maxMessage(question.prompt);
+    if (!question.answers.isEmpty()) {
+      QJsonArray buttonRows;
+      QJsonArray row;
+      for (qsizetype answerIndex = 0; answerIndex < question.answers.size();
+           ++answerIndex) {
+        const QString callback = QStringLiteral("%1:%2:%3")
+                                     .arg(scenario.id)
+                                     .arg(questionIndex)
+                                     .arg(answerIndex);
+        QJsonObject button{{"type", "callback"},
+                           {"text", question.answers.at(answerIndex)},
+                           {"payload", callback}};
+        row.append(button);
+        if (row.size() == 7) {
+          buttonRows.append(row);
+          row = QJsonArray{};
+        }
+      }
+      if (!row.isEmpty())
+        buttonRows.append(row);
+      QJsonObject keyboardPayload{{"buttons", buttonRows}};
+      QJsonObject keyboard{{"type", "inline_keyboard"},
+                           {"payload", keyboardPayload}};
+      message.insert("attachments", QJsonArray{keyboard});
+    }
+    messages.append(message);
+  }
+
+  for (const QString &conclusion : scenario.conclusions)
+    messages.append(maxMessage(conclusion));
+  return messages;
+}
+
+bool validateScenario(const Scenario &scenario, QString *error) {
+  for (const QString &message : scenario.greetings) {
+    if (message.size() > 4000) {
+      if (error)
+        *error =
+            QStringLiteral("Сообщение MAX не должно превышать 4000 символов");
+      return false;
+    }
+  }
+  for (const QString &message : scenario.conclusions) {
+    if (message.size() > 4000) {
+      if (error)
+        *error =
+            QStringLiteral("Сообщение MAX не должно превышать 4000 символов");
+      return false;
+    }
+  }
+  for (const ScenarioQuestion &question : scenario.questions) {
+    if (question.prompt.size() > 4000) {
+      if (error)
+        *error = QStringLiteral("Вопрос MAX не должен превышать 4000 символов");
+      return false;
+    }
+    if (question.answers.size() > 210) {
+      if (error)
+        *error =
+            QStringLiteral("У вопроса MAX может быть не больше 210 вариантов");
+      return false;
+    }
+    for (const QString &answer : question.answers) {
+      if (answer.isEmpty() || answer.size() > 128) {
+        if (error)
+          *error = QStringLiteral(
+              "Текст кнопки должен содержать от 1 до 128 символов");
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool writeScenarioFile(const QString &path, const Scenario &scenario,
+                       QString *error) {
+  QJsonObject document{{"format", "max_bot_scenario"},
+                       {"version", 1},
+                       {"scenario", scenarioToJson(scenario)},
+                       {"max_messages", maxMessages(scenario)}};
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly)) {
+    if (error)
+      *error = file.errorString();
+    return false;
+  }
+  file.write(QJsonDocument(document).toJson(QJsonDocument::Indented));
+  if (!file.commit()) {
+    if (error)
+      *error = file.errorString();
+    return false;
+  }
+  return true;
+}
+} // namespace
+
+ScenarioManager::ScenarioManager(QString directory)
+    : directory_(std::move(directory)) {
+  QDir().mkpath(directory_);
+}
+
+QString ScenarioManager::scenarioFilePath(const QString &id) const {
+  return QDir(directory_).filePath(id + QStringLiteral(".json"));
+}
+
+QVector<Scenario> ScenarioManager::loadScenarios(QString *error) const {
+  QVector<Scenario> scenarios;
+  const QDir directory(directory_);
+  if (!directory.exists())
+    return scenarios;
+
+  const QStringList files =
+      directory.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name);
+  bool legacyMigrationSucceeded = true;
+  const QString legacyFilePath =
+      directory.filePath(QStringLiteral("scenarios.json"));
+  for (const QString &fileName : files) {
+    QFile file(directory.filePath(fileName));
+    if (!file.open(QIODevice::ReadOnly)) {
+      if (error)
+        *error = file.errorString();
+      continue;
+    }
+
+    QJsonParseError parseError;
+    const QByteArray contents = file.readAll();
+    file.close();
+    const QJsonDocument document =
+        QJsonDocument::fromJson(contents, &parseError);
+    if (parseError.error != QJsonParseError::NoError)
+      continue;
+
+    if (document.isObject()) {
+      const QJsonObject root = document.object();
+      const QJsonObject scenarioObject = root.value("scenario").isObject()
+                                             ? root.value("scenario").toObject()
+                                             : root;
+      Scenario scenario = scenarioFromJson(scenarioObject);
+      if (scenario.id.isEmpty())
+        scenario.id = QFileInfo(fileName).completeBaseName();
+      scenarios.append(scenario);
+    } else if (document.isArray()) {
+      for (const QJsonValue &value : document.array()) {
+        Scenario scenario = scenarioFromJson(value.toObject());
+        if (scenario.id.isEmpty())
+          scenario.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        if (fileName == QStringLiteral("scenarios.json")) {
+          QString migrationError;
+          if (!saveScenario(&scenario, &migrationError)) {
+            legacyMigrationSucceeded = false;
+            if (error)
+              *error = migrationError;
+          }
+        }
+        scenarios.append(scenario);
+      }
+    }
+  }
+  if (legacyMigrationSucceeded &&
+      files.contains(QStringLiteral("scenarios.json")))
+    QFile::remove(legacyFilePath);
+  return scenarios;
+}
+
+bool ScenarioManager::saveScenario(Scenario *scenario, QString *error) const {
+  if (!scenario) {
+    if (error)
+      *error = QStringLiteral("Сценарий не задан");
+    return false;
+  }
+  if (!validateScenario(*scenario, error))
+    return false;
+  if (!QDir().mkpath(directory_)) {
+    if (error)
+      *error = QStringLiteral("Не удалось создать каталог сценариев");
+    return false;
+  }
+  if (scenario->id.isEmpty())
+    scenario->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  return writeScenarioFile(scenarioFilePath(scenario->id), *scenario, error);
+}
+
+bool ScenarioManager::removeScenario(const Scenario &scenario,
+                                     QString *error) const {
+  if (scenario.id.isEmpty()) {
+    if (error)
+      *error = QStringLiteral("У сценария отсутствует идентификатор");
+    return false;
+  }
+  QFile file(scenarioFilePath(scenario.id));
+  if (!file.exists())
+    return true;
+  if (!file.remove()) {
+    if (error)
+      *error = file.errorString();
+    return false;
+  }
+  return true;
+}
+==> './Чат Бот/scr/main.cpp' <==
+#include "../gfx/Ui.h"
+
+#include <QApplication>
+#include <QCoreApplication>
+
+int main(int argc, char *argv[]) {
+  QApplication application(argc, argv);
+  QCoreApplication::setOrganizationName(QStringLiteral("ChatBotEditor"));
+  QCoreApplication::setApplicationName(QStringLiteral("ChatBotEditor"));
+
+  MainWindow window;
+  window.show();
+  return application.exec();
+}
+
+==> './Чат Бот/scr/FileManager.cpp' <==
+#include "../include/FileManager.h"
+
+#include <QFile>
+#include <QString>
+
+std::vector<std::string>
+FileManager::readFile(const std::string &directory) const {
+  QFile file(
+      QString::fromUtf8(directory.data(), static_cast<int>(directory.size())));
+  std::vector<std::string> lines;
+
+  if (!file.open(QIODevice::ReadOnly))
+    return lines;
+
+  while (!file.atEnd()) {
+    QByteArray line = file.readLine();
+    if (line.endsWith('\n'))
+      line.chop(1);
+    if (line.endsWith('\r'))
+      line.chop(1);
+    lines.emplace_back(line.constData(), static_cast<std::size_t>(line.size()));
+  }
+
+  return lines;
+}
+
+void FileManager::writeFile(const std::string &directory,
+                            const std::vector<std::string> &data) const {
+  QFile file(
+      QString::fromUtf8(directory.data(), static_cast<int>(directory.size())));
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    return;
+
+  for (const std::string &line : data) {
+    file.write(line.data(), static_cast<qint64>(line.size()));
+    file.write("\n", 1);
+  }
+}
